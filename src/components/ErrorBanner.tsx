@@ -13,7 +13,7 @@ export const ErrorBanner = memo(function ErrorBanner({ message, onDismiss }: Pro
   return (
     <div
       role="alert"
-      className="eacp-animate-slide mx-4 mt-3 flex items-center gap-2 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+      className="eacp-animate-slide mx-4 mt-3 flex items-center gap-2 rounded-xl border border-red-200/70 bg-red-50/95 px-3.5 py-2.5 text-sm text-red-700 shadow-sm"
     >
       <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
       <span className="flex-1 truncate">{message}</span>

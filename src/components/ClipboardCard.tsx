@@ -644,13 +644,10 @@ export const ClipboardCard = memo(function ClipboardCard({
       onMouseEnter={() => {
         actions.onHover(item);
       }}
-      className={`flex h-full w-[320px] shrink-0 flex-col overflow-hidden rounded-xl bg-surface transition-all duration-200 ease-out will-change-transform focus:outline-none ${
-        // Card shadow: vPaste-style deep drop shadow with subtle white inner border.
-        // The inset white border creates a soft edge glow that makes the card feel
-        // like it's floating above the surface.
+      className={`flex h-full w-[320px] shrink-0 flex-col overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow,transform] duration-200 ease-out will-change-transform focus:outline-none ${
         isSelected
-          ? "shadow-[0_16px_40px_rgba(37,99,235,0.35),inset_0_0_0_2px_rgba(37,99,235,0.50)]"
-          : "shadow-[0_12px_28px_rgba(0,0,0,0.12),inset_0_0_0_1px_rgba(255,255,255,0.55)] hover:shadow-[0_16px_34px_rgba(0,0,0,0.15),inset_0_0_0_1px_rgba(255,255,255,0.68)]"
+          ? "border-blue-500/60 shadow-[var(--shadow-card-selected)]"
+          : "border-gray-200/80 shadow-[var(--shadow-card)] hover:border-gray-300/90 hover:shadow-[var(--shadow-card-hover)]"
       } ${phaseAnimation}`}
     >
       {/* Two layers, not one picture: the band carries the source colour and its
@@ -660,7 +657,7 @@ export const ClipboardCard = memo(function ClipboardCard({
           the only part of the card that knows where this came from, so hovering
           it names the full source. */}
       <header
-        className="relative shrink-0 px-4 py-3 pl-[84px] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),0_1px_10px_rgba(20,28,24,0.05)]"
+        className="relative shrink-0 px-4 py-3 pl-[84px] shadow-[inset_0_1px_0_rgba(255,255,255,0.20)]"
         style={{ backgroundColor: bandColor }}
         title={sourceDetail}
       >
@@ -721,7 +718,7 @@ export const ClipboardCard = memo(function ClipboardCard({
         <div
           // `pb-1 -mb-1`: room for the row's focus rings to spill below the scroll
           // container without moving the pills or the border above them.
-          className="eacp-scroll-none mt-3 flex shrink-0 items-center gap-2 overflow-x-auto border-t border-gray-200 pt-3 pb-1 -mb-1"
+          className="eacp-scroll-none mt-3 flex shrink-0 items-center gap-2 overflow-x-auto border-t border-gray-200/80 pt-3 pb-1 -mb-1"
           onWheel={(event) => stopOuterScroll(event, "x")}
         >
           {quickSlot && (
@@ -730,19 +727,19 @@ export const ClipboardCard = memo(function ClipboardCard({
             </span>
           )}
 
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-gray-100/80 px-2 py-0.5 text-xs font-medium text-gray-600">
             <TypeIcon className="h-3 w-3" aria-hidden />
             {typeLabel}
           </span>
 
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-gray-500" title={formatExactTime(item.lastUsedAt)}>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-gray-500" title={formatExactTime(item.lastUsedAt)}>
             <Clock3 className="h-3 w-3" aria-hidden />
             {formatTime(item.lastUsedAt)}
           </span>
 
           {item.useCount > 1 && (
             <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-gray-100/80 px-2 py-0.5 text-xs font-medium text-gray-600"
               title={locale ? tr(locale, "copyHistory") : "Copy history"}
             >
               <History className="h-3 w-3" aria-hidden />
@@ -750,14 +747,14 @@ export const ClipboardCard = memo(function ClipboardCard({
             </span>
           )}
 
-          {chars && <span className="shrink-0 text-xs text-gray-500">{chars} chars</span>}
+          {chars && <span className="shrink-0 text-xs tabular-nums text-gray-500">{chars} chars</span>}
           {width && height && (
             <span className="shrink-0 text-xs text-gray-500">
               {width} × {height}
             </span>
           )}
           {totalSize && (
-            <span className="shrink-0 text-xs text-gray-500">{formatBytes(parseInt(totalSize, 10))}</span>
+            <span className="shrink-0 text-xs tabular-nums text-gray-500">{formatBytes(parseInt(totalSize, 10))}</span>
           )}
 
           {ocrText && (

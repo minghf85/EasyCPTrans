@@ -52,12 +52,14 @@ import {
   surface,
   surfaceInteractive,
   transition,
+  tray,
 } from "./components/ui";
 import { resetClipboardStack, useClipboardWatcher, setInjectedOverrideSig, setRecordingPaused } from "./hooks/useClipboardWatcher";
 import { useHistory } from "./hooks/useHistory";
 import { api } from "./lib/api";
 import { fetchImageDataUrl } from "./lib/imageCache";
 import { normalizeLocale, tr, type Locale } from "./lib/i18n";
+import { applyTheme, readTheme, saveTheme, type ThemeId } from "./lib/theme";
 import { ensureStagedDropPath, stagedDropPath } from "./lib/dropStage";
 import { quickSlotIndex } from "./lib/cardInteraction";
 import { shouldHideOnBlur } from "./lib/windowFocus";
@@ -256,6 +258,7 @@ function MainApp() {
   const [wordTranslateShortcut, setWordTranslateShortcut] = useState(DEFAULT_WORD_TRANSLATE_SHORTCUT);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [locale, setLocale] = useState<Locale>("zh-CN");
+  const [theme, setTheme] = useState<ThemeId>(() => readTheme());
   const [pageSize, setPageSize] = useState(50);
   const [historyLimit, setHistoryLimit] = useState(5000);
   const [ocrPanel, setOcrPanel] = useState<{ item: HistoryItem; text: string } | null>(null);
@@ -294,6 +297,17 @@ function MainApp() {
   const [sessionPrivacyPassword, setSessionPrivacyPassword] = useState<string | null>(null);
   const settingsModalRef = useRef<SettingsModalHandle | null>(null);
   const [settingsSaveState, setSettingsSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+
+  useEffect(() => {
+    applyTheme(theme);
+    saveTheme(theme);
+    if (theme !== "system") return;
+
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => applyTheme("system");
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, [theme]);
 
   useEffect(() => {
     api
@@ -2129,7 +2143,7 @@ function MainApp() {
   return (
     <div
       ref={shellRef}
-      className="relative flex h-screen flex-col overflow-hidden rounded-xl border border-gray-200 bg-surface text-gray-900"
+      className="relative flex h-screen flex-col overflow-hidden rounded-xl border border-gray-200/80 bg-slate-50 text-gray-900"
     >
       {/* Invisible strips along the frameless window's edges, for dragging it. */}
       <div
@@ -2260,7 +2274,7 @@ function MainApp() {
 
         <button
           type="button"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors duration-200 hover:bg-gray-100/80 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/75"
           onClick={() => handleScrollTabs("left")}
           aria-label={tr(locale, "scrollTabsLeft")}
         >
@@ -2308,13 +2322,13 @@ function MainApp() {
                   }
                   aria-pressed={active}
                   onClick={() => onTabClick(key)}
-                  className={`relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2 text-sm font-medium ${transition} ${focusRing} active:scale-[0.98] active:translate-y-0 ${
-                    active ? "text-blue-700" : "text-gray-500 hover:text-gray-900"
+                  className={`relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium ${transition} ${focusRing} active:scale-[0.98] active:translate-y-0 ${
+                    active ? "text-blue-700" : "text-gray-500 hover:bg-gray-100/70 hover:text-gray-900"
                   }`}
                 >
                   <span
                     className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: tabColor ?? (active ? "#1d4ed8" : "#9ca3af") }}
+                    style={{ backgroundColor: tabColor ?? (active ? "rgb(var(--blue-600))" : "rgb(var(--gray-400))") }}
                     aria-hidden
                   />
                   <span>{label}</span>
@@ -2328,7 +2342,7 @@ function MainApp() {
                       border instead of floating above it. */}
                   {active && (
                     <span
-                      className="absolute -bottom-2 left-2 right-2 h-0.5 rounded-full bg-brand"
+                      className="eacp-animate-tab absolute -bottom-2 left-2 right-2 h-0.5 rounded-full bg-brand"
                       aria-hidden
                     />
                   )}
@@ -2384,7 +2398,7 @@ function MainApp() {
 
         <button
           type="button"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors duration-200 hover:bg-gray-100/80 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/75"
           onClick={() => handleScrollTabs("right")}
           aria-label={tr(locale, "scrollTabsRight")}
         >
@@ -2427,6 +2441,8 @@ function MainApp() {
           <SettingsModal
             ref={settingsModalRef}
             locale={locale}
+            theme={theme}
+            onThemeChange={setTheme}
             onStartTutorial={startTutorial}
             onRerunOnboarding={() => setOnboardingOpen(true)}
             onShortcutChanged={(next) => setTogglePanelShortcut(normalizeLocalShortcut(next))}
@@ -2461,11 +2477,9 @@ function MainApp() {
                 ref={cardStripRef}
                 id="card-scroll"
                 data-tour="card-strip"
-                // The padding is what clears the selected card's `ring-2`: a scroll
-                // container clips at its padding box, so any bleed has to be inside
-                // it. Cards sit directly in the lower area — no recessed well.
-                className={`eacp-scroll flex h-full gap-4 overflow-x-auto overflow-y-hidden p-3 ${transition} ${
-                  stripDropActive ? "!bg-blue-50 ring-2 ring-blue-500" : ""
+                // Padding keeps the selected card's shadow inside the scrollport.
+                className={`${tray} ${transition} ${
+                  stripDropActive ? "!bg-blue-50/70 ring-2 ring-inset ring-blue-500/60" : ""
                 }`}
                 onDragOver={handleStripDragOver}
                 onDragLeave={handleStripDragLeave}

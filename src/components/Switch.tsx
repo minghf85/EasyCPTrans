@@ -31,7 +31,7 @@ export function Switch({
     >
       <span
         aria-hidden
-        className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm ${transition} ${
+        className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.22)] ${transition} ${
           checked ? "translate-x-5" : "translate-x-0"
         }`}
       />

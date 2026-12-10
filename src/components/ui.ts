@@ -28,20 +28,20 @@ export const transition = "transition-[color,background-color,border-color,opaci
  * the double edge this system is trying to avoid. `focus-visible` keeps it off
  * mouse clicks.
  */
-export const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
+export const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/75";
 
 /** Focus for an item inside a popup or a dense list: the native-menu treatment. */
 export const focusFill = "focus:outline-none focus:bg-brand focus:text-white";
 
 /** Focus for a text field: a coloured edge plus a soft halo, not a second border. */
 export const focusHalo =
-  "focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25";
+  "focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15";
 
 /* ────────────────────────────── Regions ────────────────────────────── */
 
 /** Top navigation bar. One hairline separates it from the content below. */
 export const navBar =
-  "flex shrink-0 items-center gap-2 border-b border-gray-200 bg-surface px-3 py-2";
+  "flex shrink-0 items-center gap-2 border-b border-gray-200/80 bg-surface px-3 py-2";
 
 /**
  * The tray the cards sit in: a recessed well, so the cards read as objects on a
@@ -49,35 +49,35 @@ export const navBar =
  * there is deliberately no border as well.
  */
 export const tray =
-  "eacp-scroll flex h-full gap-4 overflow-x-auto overflow-y-hidden rounded-xl bg-slate-100 p-3 shadow-[inset_0_2px_10px_rgba(15,23,42,0.06)]";
+  "eacp-scroll flex h-full gap-4 overflow-x-auto overflow-y-hidden rounded-2xl bg-slate-100 p-3 shadow-[var(--shadow-well)] ring-1 ring-inset ring-black/[0.04]";
 
 /* ────────────────────────────── Surfaces ───────────────────────────── */
 
 /** A bordered container: card, modal panel, list group. */
-export const surface = "rounded-xl border border-gray-200 bg-surface shadow-sm";
+export const surface = "rounded-xl border border-gray-200/80 bg-surface";
 
 /** Hover for a bordered container: a firmer edge only — no shadow transition. */
 export const surfaceInteractive = `${transition} hover:border-gray-300`;
 
 /** Recessed area *inside* a container — no border, the container already has one. */
-export const inset = "rounded-lg bg-gray-50";
+export const inset = "rounded-lg bg-gray-50/80";
 
 /** A row inside a container. */
 export const row = `rounded-lg ${transition}`;
 
 /** A row that reacts to the pointer. */
-export const rowInteractive = `${row} hover:bg-gray-50`;
+export const rowInteractive = `${row} hover:bg-gray-100/70`;
 
 /** Popup surface: the context menu. */
 export const menuSurface =
-  "fixed z-[60] flex items-start gap-1 rounded-xl border border-gray-200 bg-surface p-1 shadow-md";
+  "eacp-animate-pop fixed z-[60] flex items-start gap-1 rounded-xl border border-gray-200/80 bg-surface/95 p-1.5 shadow-[var(--shadow-menu)] backdrop-blur-md";
 
 /** Column inside a popup. */
 export const menuColumn = "eacp-scroll max-h-[min(420px,calc(100vh-24px))] overflow-y-auto";
 
 /** One entry in a popup. */
 export const menuItem = [
-  "flex w-full cursor-default items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
+  "flex w-full cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm",
   transition,
   focusFill,
   "text-gray-700 hover:bg-gray-100 hover:text-gray-900",
@@ -85,13 +85,13 @@ export const menuItem = [
 
 /** Destructive entry: same shape, its own colour, behind a separator. */
 export const menuItemDanger = [
-  "flex w-full cursor-default items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
+  "flex w-full cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm",
   transition,
   "text-red-600 hover:bg-red-50 focus:bg-red-500 focus:text-white focus:outline-none",
 ].join(" ");
 
 /** Divider between groups inside a popup. */
-export const menuSeparator = "my-1 border-t border-gray-100";
+export const menuSeparator = "my-1 border-t border-gray-200/70";
 
 /* ────────────────────────────── Controls ───────────────────────────── */
 
@@ -105,16 +105,16 @@ const buttonBase = [
 ].join(" ");
 
 /** Primary action. Pure colour, no shadow: the colour is the affordance. */
-export const buttonPrimary = `${buttonBase} bg-brand text-white hover:bg-brand-hover`;
+export const buttonPrimary = `${buttonBase} bg-brand font-semibold text-white hover:bg-brand-hover`;
 
-/** Secondary action on a light surface. */
-export const buttonSecondary = `${buttonBase} border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50`;
+/** Secondary action on a quiet surface. */
+export const buttonSecondary = `${buttonBase} border border-gray-200 bg-surface text-gray-700 hover:border-gray-300 hover:bg-gray-50`;
 
 /** Destructive action, used sparingly and never as the default choice. */
-export const buttonDanger = `${buttonBase} border border-gray-300 bg-surface text-red-600 hover:border-red-300 hover:bg-red-50`;
+export const buttonDanger = `${buttonBase} border border-gray-200 bg-surface text-red-600 hover:border-red-300 hover:bg-red-50`;
 
 /** Text-only action for dense toolbars and menu rows. */
-export const buttonGhost = `${buttonBase} text-gray-600 hover:bg-gray-100 hover:text-gray-900`;
+export const buttonGhost = `${buttonBase} text-gray-600 hover:bg-gray-100/80 hover:text-gray-900`;
 
 const iconBase = [
   "inline-flex shrink-0 items-center justify-center rounded-lg",
@@ -125,10 +125,10 @@ const iconBase = [
 ].join(" ");
 
 /** Square control for toolbars and popup headers. */
-export const iconButton = `${iconBase} border border-gray-300 bg-surface text-gray-600 hover:bg-gray-50 hover:text-gray-900`;
+export const iconButton = `${iconBase} border border-gray-200/90 bg-surface text-gray-600 hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900`;
 
 /** Square control that is part of a group, so it carries no edge of its own. */
-export const iconButtonQuiet = `${iconBase} text-gray-500 hover:bg-gray-100 hover:text-gray-900`;
+export const iconButtonQuiet = `${iconBase} text-gray-500 hover:bg-gray-100/80 hover:text-gray-900`;
 
 /** Square control in its on state: one filled shape, no ring, no second edge. */
 export const iconButtonActive = `${iconBase} bg-brand text-white hover:bg-brand-hover`;
@@ -137,8 +137,8 @@ export const iconButtonActive = `${iconBase} bg-brand text-white hover:bg-brand-
 
 /** Text input: one border, and a halo on focus rather than a ring around it. */
 export const input = [
-  "w-full rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm text-gray-900",
-  "placeholder:text-gray-400",
+  "w-full rounded-lg border border-gray-200 bg-surface px-3 py-2 text-sm text-gray-900",
+  "placeholder:text-gray-500 hover:border-gray-300",
   transition,
   focusHalo,
   "disabled:opacity-50",
@@ -152,23 +152,24 @@ export const select = `${input} pr-8`;
 
 /** Checkbox control. */
 export const checkbox =
-  "h-4 w-4 shrink-0 rounded border-gray-300 text-blue-600 transition duration-200 ease-out focus:ring-2 focus:ring-blue-500 disabled:opacity-50";
+  "h-4 w-4 shrink-0 rounded border-gray-300 text-blue-600 transition duration-200 ease-out focus:ring-2 focus:ring-blue-500/60 disabled:opacity-50";
 
 /* ────────────────────────────── Labels ────────────────────────────── */
 
 /** Neutral status pill. Never the only carrier of meaning — always paired with text. */
 export const pill =
-  "inline-flex shrink-0 items-center gap-1 rounded-lg bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600";
+  "inline-flex shrink-0 items-center gap-1 rounded-md bg-gray-100/80 px-2 py-0.5 text-xs font-medium text-gray-600";
 
 /** Pill for something that is currently switched on. */
 export const pillAccent =
-  "inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700";
+  "inline-flex shrink-0 items-center gap-1 rounded-md bg-blue-50/90 px-2 py-0.5 text-xs font-medium text-blue-700";
 
 /* ────────────────────────────── Overlays ──────────────────────────── */
 
 /** Modal backdrop. */
 export const overlay =
-  "eacp-animate-fade fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4";
+  "eacp-animate-fade fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4";
 
 /** Modal container. The deepest shadow in the system; nothing goes past it. */
-export const modalPanel = "rounded-xl border border-gray-200 bg-surface shadow-md";
+export const modalPanel =
+  "eacp-animate-pop rounded-2xl border border-gray-200/80 bg-surface shadow-[var(--shadow-modal)]";

@@ -26,7 +26,8 @@ import {
 import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../lib/api";
-import { LOCALE_OPTIONS, normalizeLocale, tr, type Locale } from "../lib/i18n";
+import { LOCALE_OPTIONS, normalizeLocale, tr, type I18nKey, type Locale } from "../lib/i18n";
+import { THEMES, type ThemeId } from "../lib/theme";
 import { displayShortcut } from "../lib/tutorial";
 import { Switch } from "./Switch";
 import { WinVRestartPrompt } from "./WinVRestartPrompt";
@@ -42,8 +43,18 @@ import {
   transition,
 } from "./ui";
 
+const THEME_LABEL_KEYS: Record<ThemeId, I18nKey> = {
+  system: "themeSystem",
+  paper: "themePaper",
+  violet: "themeViolet",
+  forest: "themeForest",
+  midnight: "themeMidnight",
+};
+
 interface Props {
   locale: Locale;
+  theme: ThemeId;
+  onThemeChange: (theme: ThemeId) => void;
   /** Replays the guided tour from the first step. */
   onStartTutorial: () => void;
   /** Reopens the first-run setup dialog. */
@@ -233,7 +244,7 @@ function ToggleRow({
     <div
       className={
         bordered
-          ? `flex items-start justify-between gap-4 rounded-xl border border-gray-200 px-4 py-3 ${transition}`
+          ? `flex items-start justify-between gap-4 rounded-lg bg-gray-50/70 px-4 py-3 ${transition}`
           : "flex items-start justify-between gap-4"
       }
     >
@@ -441,7 +452,7 @@ function ShortcutRecorder({
 }
 
 export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function SettingsModal(
-  { locale, onStartTutorial, onRerunOnboarding, onShortcutChanged, onSaved },
+  { locale, theme, onThemeChange, onStartTutorial, onRerunOnboarding, onShortcutChanged, onSaved },
   ref,
 ) {
   const [cachePath, setCachePath] = useState("");
@@ -1023,7 +1034,7 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
       </nav>
 
       <div className="min-w-0 space-y-5">
-        <div className="sticky top-0 z-20 -mx-1 flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-surface/95 px-4 py-2.5 shadow-sm backdrop-blur">
+        <div className="sticky top-0 z-20 -mx-1 flex items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-surface/90 px-4 py-2.5 shadow-[var(--shadow-menu)] backdrop-blur-md">
           <p className="flex items-center gap-2 text-sm font-semibold text-gray-900">
             <Settings2 className="h-4 w-4 text-blue-600" aria-hidden />
             {tr(selectedLocale, "settings")}
@@ -1072,6 +1083,68 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
               ))}
             </select>
           </Field>
+
+          <div>
+            <span className="mb-2 block text-sm font-medium text-gray-700">
+              {tr(selectedLocale, "interfaceTheme")}
+            </span>
+            <div
+              role="group"
+              aria-label={tr(selectedLocale, "interfaceTheme")}
+              className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+            >
+              {THEMES.map((option) => {
+                const active = theme === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onThemeChange(option.id)}
+                    className={`group relative rounded-xl border p-2 text-left ${transition} ${focusRing} ${
+                      active
+                        ? "border-blue-500 bg-blue-50/60 ring-2 ring-blue-500/15"
+                        : "border-gray-200 bg-surface hover:border-gray-300 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span
+                      className="relative block h-12 overflow-hidden rounded-lg border border-black/10 shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)]"
+                      style={{ backgroundColor: option.preview[0] }}
+                      aria-hidden
+                    >
+                      <span
+                        className="absolute inset-x-1.5 bottom-0 top-2 rounded-t-md shadow-sm"
+                        style={{ backgroundColor: option.preview[1] }}
+                      />
+                      <span
+                        className="absolute left-3 top-3 h-1.5 w-5 rounded-full"
+                        style={{ backgroundColor: option.preview[2] }}
+                      />
+                      <span
+                        className="absolute bottom-2 left-3 h-1 w-8 rounded-full opacity-35"
+                        style={{ backgroundColor: option.preview[2] }}
+                      />
+                    </span>
+                    <span
+                      className={`mt-1.5 block truncate text-xs font-medium ${
+                        active ? "text-gray-900" : "text-gray-700"
+                      }`}
+                    >
+                      {tr(selectedLocale, THEME_LABEL_KEYS[option.id])}
+                    </span>
+                    {active && (
+                      <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-white shadow-sm">
+                        <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="mt-1.5 block text-xs text-gray-500">
+              {tr(selectedLocale, "interfaceThemeHint")}
+            </span>
+          </div>
 
           <Field
             label={tr(selectedLocale, "dataPath")}

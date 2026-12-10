@@ -8,7 +8,7 @@
 /* Thin, unobtrusive scrollbars for the card strip and inner scrollers. */
 .eacp-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: rgb(var(--slate-300) / 0.75) transparent;
 }
 
 .eacp-scroll::-webkit-scrollbar {
@@ -21,12 +21,14 @@
 }
 
 .eacp-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
   border-radius: 9999px;
-  background: #cbd5e1;
+  background-clip: padding-box;
+  background-color: rgb(var(--slate-300) / 0.75);
 }
 
 .eacp-scroll::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background-color: rgb(var(--slate-400) / 0.9);
 }
 
 /* Scrollable but without a visible track. */
@@ -36,21 +38,6 @@
 
 .eacp-scroll-none::-webkit-scrollbar {
   display: none;
-}
-
-/* Dark theme: the thumb follows the CDS grey scale instead of the light slate. */
-@media (prefers-color-scheme: dark) {
-  .eacp-scroll {
-    scrollbar-color: #525252 transparent;
-  }
-
-  .eacp-scroll::-webkit-scrollbar-thumb {
-    background: #525252;
-  }
-
-  .eacp-scroll::-webkit-scrollbar-thumb:hover {
-    background: #6b6b6b;
-  }
 }
 
 @keyframes eacp-fade-in {
@@ -65,7 +52,7 @@
 @keyframes eacp-pop-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translateY(4px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -76,7 +63,7 @@
 @keyframes eacp-slide-down {
   from {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
@@ -84,16 +71,32 @@
   }
 }
 
+@keyframes eacp-tab-in {
+  from {
+    opacity: 0.4;
+    transform: scaleX(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
 .eacp-animate-fade {
-  animation: eacp-fade-in 150ms ease-out both;
+  animation: eacp-fade-in 160ms ease-out both;
 }
 
 .eacp-animate-pop {
-  animation: eacp-pop-in 150ms ease-out both;
+  animation: eacp-pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .eacp-animate-slide {
-  animation: eacp-slide-down 150ms ease-out both;
+  animation: eacp-slide-down 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.eacp-animate-tab {
+  transform-origin: center;
+  animation: eacp-tab-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Every animation above is decorative; drop it entirely when asked.

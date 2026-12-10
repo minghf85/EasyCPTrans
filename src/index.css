@@ -5,11 +5,11 @@
 /*
  * Theme palette.
  *
- * Every entry is an "r g b" triple consumed by the Tailwind config
- * (`rgb(var(--x) / <alpha-value>)`). Light values are the Tailwind defaults,
- * so the light theme renders exactly as before. The dark block below flips
- * them to a Windows 11 dark neutrals + Fluent-blue set; `color-scheme` also
- * switches the native select, checkbox and scrollbar chrome.
+ * Every colour entry is an "r g b" triple consumed by the Tailwind config
+ * (`rgb(var(--x) / <alpha-value>)`). Cool neutrals keep the canvas quiet while
+ * Fluent blue carries actions and selection. The dark block swaps the same
+ * tokens to blue-charcoal surfaces; `color-scheme` also switches native
+ * select, checkbox and scrollbar chrome.
  */
 :root {
   color-scheme: light;
@@ -17,21 +17,27 @@
   --surface: 255 255 255;
   --brand: 37 99 235;
   --brand-hover: 29 78 216;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 10px 26px rgb(15 23 42 / 0.07);
+  --shadow-card-hover: 0 2px 4px rgb(15 23 42 / 0.05), 0 16px 34px rgb(15 23 42 / 0.1);
+  --shadow-card-selected: 0 0 0 2px rgb(var(--blue-500) / 0.55), 0 12px 30px rgb(var(--blue-600) / 0.14);
+  --shadow-menu: 0 12px 32px rgb(15 23 42 / 0.14), 0 2px 8px rgb(15 23 42 / 0.06);
+  --shadow-modal: 0 24px 70px rgb(2 6 23 / 0.22), 0 8px 24px rgb(2 6 23 / 0.08);
+  --shadow-well: inset 0 2px 4px rgb(15 23 42 / 0.06), inset 0 10px 26px rgb(15 23 42 / 0.055);
 
-  --gray-50: 249 250 251;
-  --gray-100: 243 244 246;
-  --gray-200: 229 231 235;
-  --gray-300: 209 213 219;
-  --gray-400: 156 163 175;
-  --gray-500: 107 114 128;
-  --gray-600: 75 85 99;
-  --gray-700: 55 65 81;
-  --gray-800: 31 41 55;
-  --gray-900: 17 24 39;
-  --gray-950: 3 7 18;
+  --gray-50: 248 250 252;
+  --gray-100: 241 245 249;
+  --gray-200: 226 232 240;
+  --gray-300: 203 213 225;
+  --gray-400: 148 163 184;
+  --gray-500: 100 116 139;
+  --gray-600: 71 85 105;
+  --gray-700: 51 65 85;
+  --gray-800: 30 41 59;
+  --gray-900: 15 23 42;
+  --gray-950: 2 6 23;
 
-  --slate-50: 248 250 252;
-  --slate-100: 241 245 249;
+  --slate-50: 245 247 250;
+  --slate-100: 237 241 246;
   --slate-200: 226 232 240;
   --slate-300: 203 213 225;
   --slate-400: 148 163 184;
@@ -103,98 +109,346 @@
   --purple-950: 59 7 100;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
+:root[data-color-scheme="dark"] {
+  color-scheme: dark;
 
-    --surface: 43 43 43;
-    --brand: 15 108 189;
-    --brand-hover: 17 94 163;
+  --surface: 30 34 42;
+  --brand: 15 108 189;
+  --brand-hover: 24 120 200;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.24), 0 10px 26px rgb(0 0 0 / 0.2);
+  --shadow-card-hover: 0 2px 4px rgb(0 0 0 / 0.28), 0 16px 34px rgb(0 0 0 / 0.3);
+  --shadow-card-selected: 0 0 0 2px rgb(var(--blue-400) / 0.65), 0 12px 30px rgb(var(--blue-600) / 0.18);
+  --shadow-menu: 0 12px 32px rgb(0 0 0 / 0.38), 0 2px 8px rgb(0 0 0 / 0.2);
+  --shadow-modal: 0 24px 70px rgb(0 0 0 / 0.5), 0 8px 24px rgb(0 0 0 / 0.24);
+  --shadow-well: inset 0 2px 5px rgb(0 0 0 / 0.32), inset 0 12px 30px rgb(0 0 0 / 0.22);
 
-    --gray-50: 47 47 47;
-    --gray-100: 56 56 56;
-    --gray-200: 66 66 66;
-    --gray-300: 82 82 82;
-    --gray-400: 138 138 138;
-    --gray-500: 168 168 168;
-    --gray-600: 196 196 196;
-    --gray-700: 218 218 218;
-    --gray-800: 235 235 235;
-    --gray-900: 255 255 255;
-    --gray-950: 255 255 255;
+  --gray-50: 38 43 52;
+  --gray-100: 45 51 61;
+  --gray-200: 60 67 79;
+  --gray-300: 76 85 99;
+  --gray-400: 132 143 158;
+  --gray-500: 164 174 187;
+  --gray-600: 190 198 208;
+  --gray-700: 211 217 225;
+  --gray-800: 229 233 239;
+  --gray-900: 243 245 248;
+  --gray-950: 248 250 252;
 
-    --slate-50: 31 31 31;
-    --slate-100: 38 38 38;
-    --slate-200: 56 56 56;
-    --slate-300: 82 82 82;
-    --slate-400: 150 150 150;
-    --slate-500: 170 170 170;
-    --slate-600: 200 200 200;
-    --slate-700: 220 220 220;
-    --slate-800: 236 236 236;
-    --slate-900: 250 250 250;
-    --slate-950: 255 255 255;
+  --slate-50: 22 26 33;
+  --slate-100: 29 34 42;
+  --slate-200: 47 54 65;
+  --slate-300: 76 85 99;
+  --slate-400: 132 143 158;
+  --slate-500: 164 174 187;
+  --slate-600: 190 198 208;
+  --slate-700: 211 217 225;
+  --slate-800: 229 233 239;
+  --slate-900: 243 245 248;
+  --slate-950: 248 250 252;
 
-    --blue-50: 23 42 58;
-    --blue-100: 30 54 76;
-    --blue-200: 42 74 102;
-    --blue-300: 58 98 132;
-    --blue-400: 96 165 250;
-    --blue-500: 76 194 255;
-    --blue-600: 96 205 255;
-    --blue-700: 124 215 255;
-    --blue-800: 165 228 255;
-    --blue-900: 200 238 255;
-    --blue-950: 220 244 255;
+  --blue-50: 25 43 70;
+  --blue-100: 30 55 90;
+  --blue-200: 38 75 120;
+  --blue-300: 55 105 165;
+  --blue-400: 96 165 250;
+  --blue-500: 110 178 255;
+  --blue-600: 124 184 255;
+  --blue-700: 154 202 255;
+  --blue-800: 184 216 255;
+  --blue-900: 210 231 255;
+  --blue-950: 226 240 255;
 
-    --amber-50: 52 40 17;
-    --amber-100: 66 51 21;
-    --amber-200: 122 92 32;
-    --amber-300: 160 122 44;
-    --amber-400: 200 154 60;
-    --amber-500: 230 180 80;
-    --amber-600: 255 200 100;
-    --amber-700: 255 213 138;
-    --amber-800: 255 226 173;
-    --amber-900: 255 236 200;
-    --amber-950: 255 244 224;
+  --amber-50: 52 40 17;
+  --amber-100: 66 51 21;
+  --amber-200: 122 92 32;
+  --amber-300: 160 122 44;
+  --amber-400: 200 154 60;
+  --amber-500: 230 180 80;
+  --amber-600: 255 200 100;
+  --amber-700: 255 213 138;
+  --amber-800: 255 226 173;
+  --amber-900: 255 236 200;
+  --amber-950: 255 244 224;
 
-    --red-50: 58 26 28;
-    --red-100: 74 30 32;
-    --red-200: 122 48 52;
-    --red-300: 158 64 70;
-    --red-400: 220 90 96;
-    --red-500: 220 70 80;
-    --red-600: 241 112 123;
-    --red-700: 255 152 162;
-    --red-800: 255 180 188;
-    --red-900: 255 205 210;
-    --red-950: 255 225 230;
+  --red-50: 58 26 28;
+  --red-100: 74 30 32;
+  --red-200: 122 48 52;
+  --red-300: 158 64 70;
+  --red-400: 220 90 96;
+  --red-500: 220 70 80;
+  --red-600: 241 112 123;
+  --red-700: 255 152 162;
+  --red-800: 255 180 188;
+  --red-900: 255 205 210;
+  --red-950: 255 225 230;
 
-    --green-50: 24 48 34;
-    --green-100: 30 62 42;
-    --green-200: 44 92 62;
-    --green-300: 70 130 90;
-    --green-400: 100 180 120;
-    --green-500: 120 214 148;
-    --green-600: 108 209 138;
-    --green-700: 140 224 168;
-    --green-800: 170 235 192;
-    --green-900: 200 245 215;
-    --green-950: 225 250 235;
+  --green-50: 24 48 34;
+  --green-100: 30 62 42;
+  --green-200: 44 92 62;
+  --green-300: 70 130 90;
+  --green-400: 100 180 120;
+  --green-500: 120 214 148;
+  --green-600: 108 209 138;
+  --green-700: 140 224 168;
+  --green-800: 170 235 192;
+  --green-900: 200 245 215;
+  --green-950: 225 250 235;
 
-    --purple-50: 44 34 58;
-    --purple-100: 56 44 74;
-    --purple-200: 82 64 104;
-    --purple-300: 110 88 138;
-    --purple-400: 160 130 200;
-    --purple-500: 190 150 235;
-    --purple-600: 205 170 245;
-    --purple-700: 220 195 250;
-    --purple-800: 232 215 255;
-    --purple-900: 242 232 255;
-    --purple-950: 248 240 255;
-  }
+  --purple-50: 44 34 58;
+  --purple-100: 56 44 74;
+  --purple-200: 82 64 104;
+  --purple-300: 110 88 138;
+  --purple-400: 160 130 200;
+  --purple-500: 190 150 235;
+  --purple-600: 205 170 245;
+  --purple-700: 220 195 250;
+  --purple-800: 232 215 255;
+  --purple-900: 242 232 255;
+  --purple-950: 248 240 255;
+}
+
+/* Warm paper: ivory surfaces and a burnt-amber accent. */
+:root[data-theme="paper"] {
+  --surface: 255 253 248;
+  --brand: 180 83 9;
+  --brand-hover: 154 65 10;
+  --shadow-card: 0 1px 2px rgb(92 64 30 / 0.06), 0 10px 26px rgb(92 64 30 / 0.1);
+  --shadow-card-hover: 0 2px 4px rgb(92 64 30 / 0.08), 0 16px 34px rgb(92 64 30 / 0.14);
+  --shadow-card-selected: 0 0 0 2px rgb(var(--blue-500) / 0.55), 0 12px 30px rgb(var(--blue-600) / 0.16);
+  --shadow-menu: 0 12px 32px rgb(69 42 16 / 0.18), 0 2px 8px rgb(69 42 16 / 0.08);
+  --shadow-modal: 0 24px 70px rgb(42 26 10 / 0.26), 0 8px 24px rgb(42 26 10 / 0.1);
+  --shadow-well: inset 0 2px 4px rgb(92 64 30 / 0.08), inset 0 10px 26px rgb(92 64 30 / 0.07);
+
+  --gray-50: 250 247 241;
+  --gray-100: 243 237 226;
+  --gray-200: 229 219 201;
+  --gray-300: 208 193 168;
+  --gray-400: 169 146 116;
+  --gray-500: 133 112 90;
+  --gray-600: 102 85 66;
+  --gray-700: 77 64 50;
+  --gray-800: 55 48 42;
+  --gray-900: 40 34 27;
+  --gray-950: 25 21 16;
+
+  --slate-50: 245 239 229;
+  --slate-100: 236 226 210;
+  --slate-200: 221 207 184;
+  --slate-300: 198 178 147;
+  --slate-400: 155 130 98;
+  --slate-500: 123 101 73;
+  --slate-600: 95 76 53;
+  --slate-700: 73 57 38;
+  --slate-800: 52 42 30;
+  --slate-900: 36 29 22;
+  --slate-950: 22 17 12;
+
+  --blue-50: 253 246 235;
+  --blue-100: 250 235 211;
+  --blue-200: 244 214 170;
+  --blue-300: 234 186 121;
+  --blue-400: 217 148 70;
+  --blue-500: 198 115 38;
+  --blue-600: 180 83 9;
+  --blue-700: 154 65 10;
+  --blue-800: 122 52 13;
+  --blue-900: 92 42 16;
+  --blue-950: 55 26 10;
+}
+
+/* Violet: cool lavender neutrals with a saturated violet accent. */
+:root[data-theme="violet"] {
+  --surface: 253 252 255;
+  --brand: 124 58 237;
+  --brand-hover: 109 40 217;
+  --shadow-card: 0 1px 2px rgb(76 29 149 / 0.05), 0 10px 26px rgb(76 29 149 / 0.09);
+  --shadow-card-hover: 0 2px 4px rgb(76 29 149 / 0.07), 0 16px 34px rgb(76 29 149 / 0.13);
+  --shadow-card-selected: 0 0 0 2px rgb(var(--blue-500) / 0.55), 0 12px 30px rgb(var(--blue-600) / 0.16);
+  --shadow-menu: 0 12px 32px rgb(46 16 101 / 0.16), 0 2px 8px rgb(46 16 101 / 0.07);
+  --shadow-modal: 0 24px 70px rgb(30 10 64 / 0.24), 0 8px 24px rgb(30 10 64 / 0.09);
+  --shadow-well: inset 0 2px 4px rgb(76 29 149 / 0.07), inset 0 10px 26px rgb(76 29 149 / 0.06);
+
+  --gray-50: 246 244 251;
+  --gray-100: 238 234 246;
+  --gray-200: 225 219 238;
+  --gray-300: 205 196 226;
+  --gray-400: 165 153 191;
+  --gray-500: 128 115 155;
+  --gray-600: 101 89 126;
+  --gray-700: 77 67 99;
+  --gray-800: 55 47 74;
+  --gray-900: 42 35 58;
+  --gray-950: 29 24 42;
+
+  --slate-50: 244 241 251;
+  --slate-100: 235 230 247;
+  --slate-200: 220 212 238;
+  --slate-300: 199 187 224;
+  --slate-400: 158 140 190;
+  --slate-500: 120 102 151;
+  --slate-600: 94 78 121;
+  --slate-700: 70 58 94;
+  --slate-800: 50 41 70;
+  --slate-900: 37 31 51;
+  --slate-950: 23 19 33;
+
+  --blue-50: 245 243 255;
+  --blue-100: 237 233 254;
+  --blue-200: 221 214 254;
+  --blue-300: 196 181 253;
+  --blue-400: 167 139 250;
+  --blue-500: 139 92 246;
+  --blue-600: 124 58 237;
+  --blue-700: 109 40 217;
+  --blue-800: 91 33 182;
+  --blue-900: 76 29 149;
+  --blue-950: 46 16 101;
+}
+
+/* Forest: sage neutrals, white cards, and a deep pine accent. */
+:root[data-theme="forest"] {
+  --surface: 251 253 250;
+  --brand: 22 122 77;
+  --brand-hover: 16 99 62;
+  --shadow-card: 0 1px 2px rgb(20 60 40 / 0.05), 0 10px 26px rgb(20 60 40 / 0.09);
+  --shadow-card-hover: 0 2px 4px rgb(20 60 40 / 0.07), 0 16px 34px rgb(20 60 40 / 0.13);
+  --shadow-card-selected: 0 0 0 2px rgb(var(--blue-500) / 0.55), 0 12px 30px rgb(var(--blue-600) / 0.16);
+  --shadow-menu: 0 12px 32px rgb(12 40 27 / 0.16), 0 2px 8px rgb(12 40 27 / 0.07);
+  --shadow-modal: 0 24px 70px rgb(8 28 18 / 0.24), 0 8px 24px rgb(8 28 18 / 0.09);
+  --shadow-well: inset 0 2px 4px rgb(20 60 40 / 0.07), inset 0 10px 26px rgb(20 60 40 / 0.06);
+
+  --gray-50: 248 251 247;
+  --gray-100: 240 245 239;
+  --gray-200: 223 233 221;
+  --gray-300: 199 214 196;
+  --gray-400: 158 178 154;
+  --gray-500: 118 138 114;
+  --gray-600: 91 108 88;
+  --gray-700: 69 84 67;
+  --gray-800: 49 61 47;
+  --gray-900: 33 43 32;
+  --gray-950: 19 26 19;
+
+  --slate-50: 240 246 239;
+  --slate-100: 228 238 226;
+  --slate-200: 210 224 207;
+  --slate-300: 183 203 179;
+  --slate-400: 143 168 138;
+  --slate-500: 108 132 103;
+  --slate-600: 84 105 80;
+  --slate-700: 64 82 61;
+  --slate-800: 45 59 43;
+  --slate-900: 30 41 29;
+  --slate-950: 17 24 17;
+
+  --blue-50: 240 250 244;
+  --blue-100: 220 245 228;
+  --blue-200: 190 235 204;
+  --blue-300: 145 218 169;
+  --blue-400: 92 192 128;
+  --blue-500: 52 168 100;
+  --blue-600: 22 134 85;
+  --blue-700: 19 112 71;
+  --blue-800: 20 88 58;
+  --blue-900: 23 70 49;
+  --blue-950: 12 40 27;
+}
+
+/* Midnight: a deeper navy than the system dark preset, with a cyan accent. */
+:root[data-theme="midnight"] {
+  --surface: 21 31 49;
+  --brand: 14 116 144;
+  --brand-hover: 12 98 122;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.32), 0 10px 28px rgb(0 0 0 / 0.3);
+  --shadow-card-hover: 0 2px 4px rgb(0 0 0 / 0.36), 0 16px 36px rgb(0 0 0 / 0.4);
+  --shadow-card-selected: 0 0 0 2px rgb(var(--blue-400) / 0.7), 0 12px 32px rgb(var(--blue-600) / 0.2);
+  --shadow-menu: 0 14px 36px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
+  --shadow-modal: 0 26px 74px rgb(0 0 0 / 0.6), 0 8px 24px rgb(0 0 0 / 0.34);
+  --shadow-well: inset 0 2px 5px rgb(0 0 0 / 0.48), inset 0 14px 34px rgb(0 0 0 / 0.34);
+
+  --gray-50: 23 33 51;
+  --gray-100: 30 43 63;
+  --gray-200: 45 61 85;
+  --gray-300: 64 82 110;
+  --gray-400: 125 145 174;
+  --gray-500: 154 174 200;
+  --gray-600: 184 201 222;
+  --gray-700: 207 220 238;
+  --gray-800: 228 236 247;
+  --gray-900: 241 246 253;
+  --gray-950: 249 252 255;
+
+  --slate-50: 11 18 32;
+  --slate-100: 7 12 24;
+  --slate-200: 20 31 50;
+  --slate-300: 41 57 82;
+  --slate-400: 100 125 158;
+  --slate-500: 138 160 188;
+  --slate-600: 172 190 212;
+  --slate-700: 199 213 231;
+  --slate-800: 221 230 243;
+  --slate-900: 237 243 251;
+  --slate-950: 246 250 255;
+
+  --blue-50: 14 32 48;
+  --blue-100: 17 43 62;
+  --blue-200: 23 61 86;
+  --blue-300: 32 88 118;
+  --blue-400: 34 211 238;
+  --blue-500: 103 232 249;
+  --blue-600: 34 211 238;
+  --blue-700: 103 232 249;
+  --blue-800: 165 243 252;
+  --blue-900: 207 250 254;
+  --blue-950: 236 254 255;
+
+  --amber-50: 52 40 17;
+  --amber-100: 66 51 21;
+  --amber-200: 122 92 32;
+  --amber-300: 160 122 44;
+  --amber-400: 200 154 60;
+  --amber-500: 230 180 80;
+  --amber-600: 255 200 100;
+  --amber-700: 255 213 138;
+  --amber-800: 255 226 173;
+  --amber-900: 255 236 200;
+  --amber-950: 255 244 224;
+
+  --red-50: 58 26 28;
+  --red-100: 74 30 32;
+  --red-200: 122 48 52;
+  --red-300: 158 64 70;
+  --red-400: 220 90 96;
+  --red-500: 220 70 80;
+  --red-600: 241 112 123;
+  --red-700: 255 152 162;
+  --red-800: 255 180 188;
+  --red-900: 255 205 210;
+  --red-950: 255 225 230;
+
+  --green-50: 24 48 34;
+  --green-100: 30 62 42;
+  --green-200: 44 92 62;
+  --green-300: 70 130 90;
+  --green-400: 100 180 120;
+  --green-500: 120 214 148;
+  --green-600: 108 209 138;
+  --green-700: 140 224 168;
+  --green-800: 170 235 192;
+  --green-900: 200 245 215;
+  --green-950: 225 250 235;
+
+  --purple-50: 44 34 58;
+  --purple-100: 56 44 74;
+  --purple-200: 82 64 104;
+  --purple-300: 110 88 138;
+  --purple-400: 160 130 200;
+  --purple-500: 190 150 235;
+  --purple-600: 205 170 245;
+  --purple-700: 220 195 250;
+  --purple-800: 232 215 255;
+  --purple-900: 242 232 255;
+  --purple-950: 248 240 255;
 }
 
 html,
