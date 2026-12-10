@@ -1,6 +1,6 @@
 [package]
 name = "easycptrans"
-version = "0.5.0"
+version = "0.6.0"
 description = "EasyCPTrans clipboard utility"
 authors = ["you"]
 edition = "2021"
