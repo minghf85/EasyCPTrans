@@ -1258,6 +1258,40 @@ pub async fn ingest_clipboard(
     let app_config = read_app_config(&app);
     let device_name = normalize_device_name(&app_config.device_name);
 
+    // Recording switch. The front end skips ingestion while paused, so this
+    // gate is the backstop that keeps the setting authoritative even if an old
+    // watcher (or a future caller) still sends a payload.
+    if !app_config.recording_enabled {
+        println!("[EasyCPTrans] Ingest skipped: recording is paused");
+        return Ok(IngestResult {
+            accepted: false,
+            item_id: None,
+            deduped: false,
+            tags: Vec::new(),
+            metadata: HashMap::new(),
+            dropped_by: Some("paused".to_string()),
+            reason: Some("recording is paused".to_string()),
+        });
+    }
+
+    // A legacy database awaiting consent: accept nothing until the timeline
+    // table exists, or the event insert below would fail on every copy.
+    if state
+        .migration_pending
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        println!("[EasyCPTrans] Ingest skipped: database migration pending");
+        return Ok(IngestResult {
+            accepted: false,
+            item_id: None,
+            deduped: false,
+            tags: Vec::new(),
+            metadata: HashMap::new(),
+            dropped_by: Some("migration".to_string()),
+            reason: Some("database migration pending".to_string()),
+        });
+    }
+
     let raw = ClipboardItem {
         content_type: payload.content_type,
         content: payload.content,
@@ -1371,6 +1405,31 @@ pub async fn ingest_clipboard(
         (new_id, false)
     };
 
+    // Provenance for this capture, on both the insert and the dedupe path: the
+    // item stays a single card, and its timeline keeps one row per copy with
+    // when, which app, and which device.
+    let source_label = processed
+        .metadata
+        .get("appName")
+        .and_then(|values| values.first())
+        .cloned()
+        .or_else(|| {
+            processed
+                .metadata
+                .get("sourceApp")
+                .and_then(|values| values.first())
+                .cloned()
+        });
+    sqlx::query(
+        "INSERT INTO copy_events (item_id, source_app, device_name) VALUES (?1, ?2, ?3)",
+    )
+    .bind(item_id)
+    .bind(&source_label)
+    .bind(&device_name)
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
     drop(ingest_guard);
 
     emit_changed(&app).await;
@@ -1414,6 +1473,11 @@ pub struct HistoryItem {
     pub id: i64,
     pub content_type: String,
     pub content: String,
+    /// True when `content` is a bounded preview of a long text item. The full
+    /// text stays in SQLite and is fetched per item (`get_text_item`) when it is
+    /// actually needed — copying, editing — instead of crossing IPC for the
+    /// whole history on every reload.
+    pub content_truncated: bool,
     pub created_at: Option<String>,
     pub last_used_at: Option<String>,
     pub use_count: i64,
@@ -1422,6 +1486,11 @@ pub struct HistoryItem {
     pub tags: Vec<String>,
     pub metadata: HashMap<String, Vec<String>>,
 }
+
+/// How much of a long text item the history payload carries. Long enough for
+/// the card preview and for the in-memory search to work on ordinary texts;
+/// anything beyond it is fetched on demand.
+const TEXT_PREVIEW_CHARS: usize = 4000;
 
 #[tauri::command]
 pub async fn load_history(
@@ -1468,8 +1537,8 @@ pub async fn load_history(
             let content = if is_private {
                 match content_type.as_str() {
                     "image" => "".to_string(),
-                    "file" => "[宸插姞瀵嗘枃浠禲".to_string(),
-                    _ => "[宸插姞瀵嗘枃鏈琞".to_string(),
+                    "file" => "[已加密文件]".to_string(),
+                    _ => "[已加密文本]".to_string(),
                 }
             } else if content_type == "text" {
                 preview.unwrap_or_default()
@@ -1490,10 +1559,26 @@ pub async fn load_history(
                 enrich_size_metadata(&content_type, &content, &mut metadata);
             }
 
+            // Bound what a single reload copies over IPC: a history full of
+            // long pastes used to move tens of megabytes per refresh.
+            let (content, content_truncated) = if content_type == "text" && !is_private {
+                if content.chars().count() > TEXT_PREVIEW_CHARS {
+                    (
+                        content.chars().take(TEXT_PREVIEW_CHARS).collect::<String>(),
+                        true,
+                    )
+                } else {
+                    (content, false)
+                }
+            } else {
+                (content, false)
+            };
+
             HistoryItem {
                 id: row.get("id"),
                 content_type,
                 content,
+                content_truncated,
                 created_at: row.try_get("created_at").ok(),
                 last_used_at: row.try_get("last_used_at").ok(),
                 use_count: row.try_get("use_count").unwrap_or(0),
@@ -1547,13 +1632,134 @@ pub async fn get_text_item(state: State<'_, AppState>, id: i64) -> Result<TextIt
     .ok_or_else(|| format!("text item {} not found", id))?;
 
     if row.try_get::<i64, _>("is_private").unwrap_or(0) != 0 {
-        return Err("璇ユ潯鐩凡鍔犲瘑锛岃鍏堥€氳繃闅愮瀵嗙爜瑙ｉ攣".to_string());
+        return Err("该项目已加密，请先通过隐私密码解锁".to_string());
     }
 
     Ok(TextItemDetail {
         id: row.get("id"),
         content: row.try_get("preview_text").unwrap_or_default(),
     })
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyEvent {
+    pub id: i64,
+    pub copied_at: Option<String>,
+    pub source_app: Option<String>,
+    pub device_name: Option<String>,
+}
+
+/// The copy timeline behind one item: newest first.
+#[tauri::command]
+pub async fn get_copy_events(
+    state: State<'_, AppState>,
+    id: i64,
+    limit: Option<i64>,
+) -> Result<Vec<CopyEvent>, String> {
+    let limit = limit.unwrap_or(200).clamp(1, 1000);
+    let is_private: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(is_private, 0) FROM clipboard_items WHERE id = ?1 LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|e| e.to_string())?
+    .unwrap_or(0);
+    if is_private != 0 {
+        return Err("This item is private. Unlock it before viewing.".to_string());
+    }
+
+    let rows = sqlx::query(
+        "SELECT id, copied_at, source_app, device_name
+         FROM copy_events
+         WHERE item_id = ?1
+         ORDER BY id DESC
+         LIMIT ?2",
+    )
+    .bind(id)
+    .bind(limit)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| CopyEvent {
+            id: row.get("id"),
+            copied_at: row.try_get("copied_at").ok(),
+            source_app: row.try_get("source_app").ok(),
+            device_name: row.try_get("device_name").ok(),
+        })
+        .collect())
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct MigrationStatus {
+    pub pending: bool,
+    pub item_count: i64,
+    pub schema_version: i64,
+}
+
+/// Reports whether a legacy database is waiting for the upgrade consent.
+///
+/// The release app must not rewrite a user's database on its own: a legacy
+/// database (items but no timeline, unserialised schema) is detected at startup
+/// and only converted once `apply_migration` is invoked — the first-run prompt.
+#[tauri::command]
+pub async fn get_migration_status(state: State<'_, AppState>) -> Result<MigrationStatus, String> {
+    let pending = state
+        .migration_pending
+        .load(std::sync::atomic::Ordering::Relaxed);
+    let item_count = if pending {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM clipboard_items")
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|e| e.to_string())?
+    } else {
+        0
+    };
+    Ok(MigrationStatus {
+        pending,
+        item_count,
+        schema_version: crate::db::SCHEMA_VERSION,
+    })
+}
+
+/// Applies the version-1 schema upgrade after the user consented. Backs the
+/// database up first, then backfills one synthetic copy event per item so old
+/// history has a timeline from day one.
+#[tauri::command]
+pub async fn apply_migration(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    if !state
+        .migration_pending
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return Ok(());
+    }
+    crate::db::apply_schema_v1(&state.pool, &state.db_path, true)
+        .await
+        .map_err(|e| format!("Migration failed: {e}"))?;
+    state
+        .migration_pending
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    println!(
+        "[EasyCPTrans] Database migrated to schema version {}",
+        crate::db::SCHEMA_VERSION
+    );
+    // Both list and tag-tab data changed; one event refreshes them.
+    let _ = app.emit("clipboard-changed", ());
+    Ok(())
+}
+
+/// Declining the upgrade quits instead of running against a schema the app
+/// cannot write to. Same shutdown path as the tray's Quit item.
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    crate::APP_EXITING.store(true, std::sync::atomic::Ordering::SeqCst);
+    crate::save_window_state(&app);
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -1851,6 +2057,11 @@ pub async fn delete_item(
     state: State<'_, AppState>,
     id: i64,
 ) -> Result<(), String> {
+    sqlx::query("DELETE FROM copy_events WHERE item_id = ?1")
+        .bind(id)
+        .execute(&state.pool)
+        .await
+        .map_err(|e| e.to_string())?;
     sqlx::query("DELETE FROM clipboard_items WHERE id = ?1")
         .bind(id)
         .execute(&state.pool)
@@ -1950,6 +2161,18 @@ pub async fn mark_used(app: AppHandle, state: State<'_, AppState>, id: i64) -> R
          WHERE id = ?1",
     )
     .bind(id)
+    .execute(&state.pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    // Pasting from the panel writes the item back to the clipboard, so it is a
+    // copy event too — the timeline should not be missing the app's own copies.
+    let device_name = normalize_device_name(&read_app_config(&app).device_name);
+    sqlx::query(
+        "INSERT INTO copy_events (item_id, source_app, device_name) VALUES (?1, ?2, ?3)",
+    )
+    .bind(id)
+    .bind("EasyCPTrans")
+    .bind(&device_name)
     .execute(&state.pool)
     .await
     .map_err(|e| e.to_string())?;
@@ -2749,6 +2972,13 @@ pub struct AppConfig {
     pub ocr_language: String,
     #[serde(default = "default_bool_false")]
     pub show_memory_usage: bool,
+    /// Whether new clipboard content is recorded. Persisted so a paused
+    /// installation stays paused across restarts.
+    #[serde(default = "default_bool_true")]
+    pub recording_enabled: bool,
+    /// False until the first-run setup has been completed or skipped.
+    #[serde(default = "default_bool_false")]
+    pub onboarding_completed: bool,
     #[serde(default, deserialize_with = "deserialize_managed_tags")]
     pub managed_tags: Vec<ManagedTagConfig>,
     #[serde(default)]
@@ -2805,6 +3035,8 @@ impl Default for AppConfig {
             ocr_auto: true,
             ocr_language: String::new(),
             show_memory_usage: default_bool_false(),
+            recording_enabled: true,
+            onboarding_completed: false,
             managed_tags: Vec::new(),
             window_width: None,
             window_height: None,
@@ -2821,7 +3053,7 @@ fn default_shortcut() -> String {
     "CommandOrControl+Shift+V".to_string()
 }
 fn default_queue_step_shortcut() -> String {
-    "CommandOrControl+Alt+V".to_string()
+    "CommandOrControl+Alt+Q".to_string()
 }
 fn default_quick_paste_prefix() -> String {
     "CommandOrControl+Shift".to_string()
@@ -2992,6 +3224,8 @@ pub struct ConfigResponse {
     pub ocr_auto: bool,
     pub ocr_language: String,
     pub show_memory_usage: bool,
+    pub recording_enabled: bool,
+    pub onboarding_completed: bool,
     pub managed_tags: Vec<ManagedTagConfig>,
     pub window_width: Option<f64>,
     pub window_height: Option<f64>,
@@ -3038,6 +3272,8 @@ pub struct PartialAppConfig {
     pub ocr_auto: Option<bool>,
     pub ocr_language: Option<String>,
     pub show_memory_usage: Option<bool>,
+    pub recording_enabled: Option<bool>,
+    pub onboarding_completed: Option<bool>,
     pub managed_tags: Option<Vec<ManagedTagConfig>>,
     pub window_width: Option<f64>,
     pub window_height: Option<f64>,
@@ -3096,6 +3332,8 @@ pub async fn get_config(app: AppHandle) -> Result<ConfigResponse, String> {
         ocr_auto: conf.ocr_auto,
         ocr_language: conf.ocr_language,
         show_memory_usage: conf.show_memory_usage,
+        recording_enabled: conf.recording_enabled,
+        onboarding_completed: conf.onboarding_completed,
         managed_tags: conf.managed_tags,
         window_width: conf.window_width,
         window_height: conf.window_height,
@@ -3109,6 +3347,7 @@ pub async fn set_config(app: AppHandle, config: PartialAppConfig) -> Result<(), 
     let conf_path = app.path().app_data_dir().unwrap().join("config.json");
     let mut merged = read_app_config(&app);
     let old_device_name = merged.device_name.clone();
+    let mut recording_change: Option<bool> = None;
 
     if let Some(value) = config.cache_path {
         merged.cache_path = value;
@@ -3221,6 +3460,13 @@ pub async fn set_config(app: AppHandle, config: PartialAppConfig) -> Result<(), 
     if let Some(value) = config.show_memory_usage {
         merged.show_memory_usage = value;
     }
+    if let Some(value) = config.recording_enabled {
+        merged.recording_enabled = value;
+        recording_change = Some(value);
+    }
+    if let Some(value) = config.onboarding_completed {
+        merged.onboarding_completed = value;
+    }
     if let Some(value) = config.managed_tags {
         merged.managed_tags =
             normalize_managed_tags(value.into_iter().map(ManagedTagConfigInput::Full).collect());
@@ -3241,7 +3487,238 @@ pub async fn set_config(app: AppHandle, config: PartialAppConfig) -> Result<(), 
     let data = serde_json::to_string(&merged).map_err(|e| e.to_string())?;
     std::fs::write(&conf_path, data).map_err(|e| e.to_string())?;
     sync_device_identity_rename(&app, &old_device_name, &merged.device_name, true).await?;
+    if let Some(enabled) = recording_change {
+        crate::update_tray_recording(&app, enabled);
+        let _ = app.emit("eacptrans://recording-state", enabled);
+    }
     Ok(())
+}
+
+/// Persists the recording switch and keeps the tray menu and the front end in
+/// step. Shared by the tray menu item and the `set_recording_enabled` command.
+pub(crate) fn apply_recording_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let conf_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    let mut merged = read_app_config(app);
+    merged.recording_enabled = enabled;
+    let data = serde_json::to_string(&merged).map_err(|e| e.to_string())?;
+    std::fs::write(&conf_path, data).map_err(|e| e.to_string())?;
+    crate::update_tray_recording(app, enabled);
+    let _ = app.emit("eacptrans://recording-state", enabled);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_recording_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
+    apply_recording_enabled(&app, enabled)
+}
+
+/// Reads the Windows clipboard-history switch (the Win+V panel).
+///
+/// Backed by `HKCU\Software\Microsoft\Clipboard\EnableClipboardHistory`, which
+/// Explorer applies without a restart. A missing value means the Windows
+/// default, which is "on".
+#[tauri::command]
+pub fn get_windows_clipboard_history() -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let Ok(key) = hkcu.open_subkey("Software\\Microsoft\\Clipboard") else {
+            return Ok(true);
+        };
+        Ok(key
+            .get_value::<u32, _>("EnableClipboardHistory")
+            .map(|value| value != 0)
+            .unwrap_or(true))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(true)
+    }
+}
+
+/// Turns the Windows clipboard-history panel on or off. HKCU write only, so no
+/// elevation; the value is read back because a silent write-through failure
+/// would leave the toggle claiming a state Windows never took.
+#[tauri::command]
+pub fn set_windows_clipboard_history(enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let (key, _) = hkcu
+            .create_subkey("Software\\Microsoft\\Clipboard")
+            .map_err(|err| err.to_string())?;
+        key.set_value("EnableClipboardHistory", &u32::from(enabled))
+            .map_err(|err| err.to_string())?;
+        let confirmed = key
+            .get_value::<u32, _>("EnableClipboardHistory")
+            .map(|value| value != 0)
+            .map_err(|err| err.to_string())?;
+        if confirmed != enabled {
+            return Err(format!(
+                "Windows kept the previous clipboard-history setting (expected {}, got {})",
+                enabled, confirmed
+            ));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = enabled;
+        Err("Windows only".to_string())
+    }
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TagCount {
+    pub tag: String,
+    pub count: i64,
+}
+
+/// Whole-database tag statistics.
+///
+/// The strip only loads a window of history (on-demand loading), but the tab
+/// bar must keep showing every tag and device that exists in the database —
+/// deriving them from the loaded window would make old tags disappear.
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSummary {
+    pub tag_counts: Vec<TagCount>,
+    pub device_names: Vec<String>,
+    pub total_items: i64,
+}
+
+#[tauri::command]
+pub async fn get_tag_summary(state: State<'_, AppState>) -> Result<TagSummary, String> {
+    let rows = sqlx::query(
+        "SELECT content_type, tags, metadata, is_pinned, is_private FROM clipboard_items",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let total_items = rows.len() as i64;
+    let mut counts: HashMap<String, i64> = HashMap::new();
+    let mut devices: Vec<String> = Vec::new();
+
+    for row in rows {
+        let content_type: String = row.get("content_type");
+        let is_private = row.try_get::<i64, _>("is_private").unwrap_or(0) != 0;
+        // Mirror `load_history`: the payload tags include the type tag and the
+        // pinned tag, and drop privacy markers on public items.
+        let mut tags = normalize_functional_tags(parse_tags(row.try_get("tags").ok()));
+        let type_tag = match content_type.as_str() {
+            "text" => Some("Text".to_string()),
+            "image" => Some("Image".to_string()),
+            "file" => Some("File".to_string()),
+            _ => None,
+        };
+        if let Some(tag) = type_tag {
+            tags = merge_unique_tags(tags, vec![tag]);
+        }
+        if !is_private {
+            tags = remove_privacy_tags(tags);
+        }
+        if row.try_get::<i64, _>("is_pinned").unwrap_or(0) != 0 {
+            tags = merge_unique_tags(tags, vec![PINNED_TAG.to_string()]);
+        }
+        for tag in tags {
+            *counts.entry(tag).or_insert(0) += 1;
+        }
+
+        let metadata = parse_metadata(row.try_get("metadata").ok());
+        if let Some(name) = metadata.get("deviceName").and_then(|values| values.first()) {
+            let cleaned = normalize_device_name(name);
+            if !devices.iter().any(|existing| existing.eq_ignore_ascii_case(&cleaned)) {
+                devices.push(cleaned);
+            }
+        }
+    }
+
+    let mut tag_counts: Vec<TagCount> = counts
+        .into_iter()
+        .map(|(tag, count)| TagCount { tag, count })
+        .collect();
+    tag_counts.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then_with(|| a.tag.to_lowercase().cmp(&b.tag.to_lowercase()))
+    });
+
+    Ok(TagSummary {
+        tag_counts,
+        device_names: devices,
+        total_items,
+    })
+}
+
+/// Renames (`to = Some`) or removes (`to = None`) a tag on every item.
+///
+/// Tag rename/delete used to be driven from the loaded history in the front
+/// end, which silently skipped rows outside the loaded window. The whole set
+/// lives in SQLite, so the update does too.
+#[tauri::command]
+pub async fn rename_tag_everywhere(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    from: String,
+    to: Option<String>,
+) -> Result<u32, String> {
+    let from = from.trim().to_string();
+    if from.is_empty() {
+        return Ok(0);
+    }
+    let rows = sqlx::query("SELECT id, tags FROM clipboard_items")
+        .fetch_all(&state.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut changed = 0u32;
+    for row in rows {
+        let id: i64 = row.get("id");
+        let tags = parse_tags(row.try_get("tags").ok());
+        let present = tags.iter().any(|tag| tag.eq_ignore_ascii_case(&from));
+        if !present {
+            continue;
+        }
+        let next_tags: Vec<String> = match &to {
+            Some(next_name) => tags
+                .into_iter()
+                .map(|tag| {
+                    if tag.eq_ignore_ascii_case(&from) {
+                        next_name.clone()
+                    } else {
+                        tag
+                    }
+                })
+                .collect(),
+            None => tags
+                .into_iter()
+                .filter(|tag| !tag.eq_ignore_ascii_case(&from))
+                .collect(),
+        };
+        let tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".into());
+        sqlx::query("UPDATE clipboard_items SET tags = ?1 WHERE id = ?2")
+            .bind(tags_json)
+            .bind(id)
+            .execute(&state.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        changed += 1;
+    }
+
+    if changed > 0 {
+        emit_changed(&app).await;
+    }
+    Ok(changed)
 }
 
 #[tauri::command]

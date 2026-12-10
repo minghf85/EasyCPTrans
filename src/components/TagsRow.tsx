@@ -58,7 +58,7 @@ export function TagsRow({
           }}
           onBlur={onCommit}
           placeholder="tag"
-          className="w-24 rounded-full border border-slate-200/80 bg-white px-3 py-1 text-xs outline-none focus:border-slate-300 focus:ring-4 focus:ring-slate-200/60"
+          className="w-24 rounded-full border border-slate-200/80 bg-surface px-3 py-1 text-xs outline-none focus:border-slate-300 focus:ring-4 focus:ring-slate-200/60"
         />
       )}
     </div>

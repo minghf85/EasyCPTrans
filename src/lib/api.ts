@@ -1,11 +1,58 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppIconData, HistoryItem, IngestResult, ManagedTag, SourceAppInfo } from "../types";
+import type { AppIconData, CopyEvent, HistoryItem, IngestResult, ManagedTag, SourceAppInfo, TagSummary } from "../types";
 import type { Locale } from "./i18n";
 
 // 单一入口封装所有 Rust 命令调用，方便集中替换/Mock。
 export const api = {
   loadHistory: (limit = 5000) =>
     invoke<HistoryItem[]>("load_history", { limit }),
+
+  /** Whole-database tag/device stats that stay correct under windowed loading. */
+  getTagSummary: () => invoke<TagSummary>("get_tag_summary"),
+
+  /** Renames a tag across every row; `to: null` deletes it. Returns rows touched. */
+  renameTag: (from: string, to: string | null) =>
+    invoke<number>("rename_tag_everywhere", { from, to }),
+
+  /** The copy timeline behind one item, newest first. */
+  getCopyEvents: (id: number, limit?: number) =>
+    invoke<CopyEvent[]>("get_copy_events", { id, limit: limit ?? null }),
+
+  /** Persisted recording switch; also flips the tray menu label. */
+  setRecordingEnabled: (enabled: boolean) =>
+    invoke<void>("set_recording_enabled", { enabled }),
+
+  /** Whether the Windows clipboard-history panel (Win+V) is turned on. */
+  getWindowsClipboardHistory: () =>
+    invoke<boolean>("get_windows_clipboard_history"),
+
+  /** Writes HKCU EnableClipboardHistory; no elevation, applies immediately. */
+  setWindowsClipboardHistory: (enabled: boolean) =>
+    invoke<void>("set_windows_clipboard_history", { enabled }),
+
+  /**
+   * Whether Win+V can be registered natively right now, and whether
+   * DisabledHotkeys already asks Explorer to release it (applied on reboot).
+   */
+  superVStatus: () =>
+    invoke<{ registryDisabled: boolean; available: boolean }>("super_v_status"),
+
+  /** Adds V to Explorer's DisabledHotkeys; Windows releases Win+V after a reboot. */
+  disableSuperVHotkey: () => invoke<boolean>("disable_super_v_hotkey"),
+
+  /** Restarts Windows after a short grace period; only for the explicit user choice. */
+  restartSystem: () => invoke<void>("restart_system"),
+
+  /** Whether a legacy database awaits the upgrade consent prompt. */
+  getMigrationStatus: () =>
+    invoke<{ pending: boolean; itemCount: number; schemaVersion: number }>(
+      "get_migration_status",
+    ),
+
+  /** Runs the versioned schema upgrade (backs the database up first). */
+  applyMigration: () => invoke<void>("apply_migration"),
+
+  quitApp: () => invoke<void>("quit_app"),
 
   getTextItem: (id: number) =>
     invoke<{ id: number; content: string }>("get_text_item", { id }),
@@ -250,6 +297,8 @@ export const api = {
       ocrAuto?: boolean;
       ocrLanguage?: string;
       showMemoryUsage?: boolean;
+      recordingEnabled?: boolean;
+      onboardingCompleted?: boolean;
       managedTags: ManagedTag[];
       windowWidth?: number;
       windowHeight?: number;
@@ -294,6 +343,8 @@ export const api = {
     ocrAuto?: boolean;
     ocrLanguage?: string;
     showMemoryUsage?: boolean;
+    recordingEnabled?: boolean;
+    onboardingCompleted?: boolean;
     managedTags?: ManagedTag[];
     windowWidth?: number;
     windowHeight?: number;

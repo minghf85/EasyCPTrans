@@ -31,6 +31,19 @@ export function setInjectedOverrideSig(sig: string | null) {
   injectedOverrideSig = sig;
 }
 
+/**
+ * Recording switch, mirrored from the backend config. Keep it module-level:
+ * the watcher effect runs once, and rebuilding it on every toggle would drop
+ * the listen registrations. The Rust ingest gate stays authoritative; this one
+ * only avoids the IPC round-trip — and still updates `lastSig`, so resuming
+ * does not retro-ingest whatever was copied while paused.
+ */
+let recordingPaused = false;
+
+export function setRecordingPaused(paused: boolean) {
+  recordingPaused = paused;
+}
+
 type StackDirection = "up" | "down";
 type StackState = {
   direction: StackDirection;
@@ -278,6 +291,10 @@ export function useClipboardWatcher(
         lastSig = classified.sig;
 
         if (Date.now() < clipboardWriteSuppressUntil || Date.now() < translationSuppressUntil) return;
+
+        // Recording is paused: swallow this copy. `lastSig` was already updated
+        // above, so switching recording back on will not replay it.
+        if (recordingPaused) return;
 
         if (classified.kind === "image") {
           const source = classified.image;

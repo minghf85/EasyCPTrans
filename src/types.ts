@@ -2,6 +2,8 @@ export interface HistoryItem {
   id: number;
   contentType: string;
   content: string;
+  /** Text was cut to `TEXT_PREVIEW_CHARS`; fetch the full body before using it. */
+  contentTruncated?: boolean;
   createdAt: string | null;
   lastUsedAt: string | null;
   useCount: number;
@@ -9,6 +11,21 @@ export interface HistoryItem {
   isPrivate: boolean;
   tags: string[];
   metadata: Record<string, string[]>;
+}
+
+/** One entry in an item's copy timeline. */
+export interface CopyEvent {
+  id: number;
+  copiedAt: string | null;
+  sourceApp: string | null;
+  deviceName: string | null;
+}
+
+/** Whole-database tag/device statistics, independent of the loaded window. */
+export interface TagSummary {
+  tagCounts: Array<{ tag: string; count: number }>;
+  deviceNames: string[];
+  totalItems: number;
 }
 
 export interface ManagedTag {

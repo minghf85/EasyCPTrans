@@ -38,6 +38,21 @@
   display: none;
 }
 
+/* Dark theme: the thumb follows the CDS grey scale instead of the light slate. */
+@media (prefers-color-scheme: dark) {
+  .eacp-scroll {
+    scrollbar-color: #525252 transparent;
+  }
+
+  .eacp-scroll::-webkit-scrollbar-thumb {
+    background: #525252;
+  }
+
+  .eacp-scroll::-webkit-scrollbar-thumb:hover {
+    background: #6b6b6b;
+  }
+}
+
 @keyframes eacp-fade-in {
   from {
     opacity: 0;

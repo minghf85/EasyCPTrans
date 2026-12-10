@@ -66,7 +66,7 @@ export function MatchStack({
               onClick={() => setOpenTag(open ? null : group.tag)}
               aria-expanded={open}
               title={tr(locale, "matchStackHint")}
-              className={`group flex w-full items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left transition duration-200 ease-out hover:border-gray-300 hover:bg-gray-50 ${focusRing}`}
+              className={`group flex w-full items-center gap-3 rounded-lg border border-gray-200 bg-surface px-3 py-2 text-left transition duration-200 ease-out hover:border-gray-300 hover:bg-gray-50 ${focusRing}`}
             >
               <span
                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 transition-all duration-200 ease-out group-hover:scale-110 group-hover:bg-blue-500 group-hover:text-white"
@@ -106,7 +106,7 @@ export function MatchStack({
                     // swallows the second click. `onCreateCard` is on the button in
                     // the overflow panel instead.
                     title={tr(locale, "matchDragHint")}
-                    className="flex cursor-grab items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 transition duration-200 ease-out hover:border-blue-300 hover:bg-blue-50 active:cursor-grabbing"
+                    className="flex cursor-grab items-center gap-2 rounded-lg border border-gray-200 bg-surface px-3 py-2 text-xs text-gray-700 transition duration-200 ease-out hover:border-blue-300 hover:bg-blue-50 active:cursor-grabbing"
                   >
                     <GripVertical className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{value}</span>

@@ -59,7 +59,7 @@ export function MemoryChip({ locale, onOpenSettings }: Props) {
       type="button"
       title={`${tr(locale, "memoryUsage")}\n${details}`}
       onClick={onOpenSettings}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-medium text-gray-600 transition duration-200 ease-out hover:bg-gray-50 hover:text-gray-900 active:scale-[0.98] active:translate-y-0 ${focusRing}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-surface px-2.5 py-2 text-xs font-medium text-gray-600 transition duration-200 ease-out hover:bg-gray-50 hover:text-gray-900 active:scale-[0.98] active:translate-y-0 ${focusRing}`}
     >
       <MemoryStick className="h-3.5 w-3.5" aria-hidden />
       <span>{formatMemory(stats.workingSetBytes)}</span>

@@ -14,6 +14,7 @@ import {
   FileImage,
   FileText,
   Files,
+  History,
   Image as ImageIcon,
   Pin,
   ScanText,
@@ -643,7 +644,7 @@ export const ClipboardCard = memo(function ClipboardCard({
       onMouseEnter={() => {
         actions.onHover(item);
       }}
-      className={`flex h-full w-[320px] shrink-0 flex-col overflow-hidden rounded-xl bg-white transition-all duration-200 ease-out will-change-transform focus:outline-none ${
+      className={`flex h-full w-[320px] shrink-0 flex-col overflow-hidden rounded-xl bg-surface transition-all duration-200 ease-out will-change-transform focus:outline-none ${
         // Card shadow: vPaste-style deep drop shadow with subtle white inner border.
         // The inset white border creates a soft edge glow that makes the card feel
         // like it's floating above the surface.
@@ -663,7 +664,7 @@ export const ClipboardCard = memo(function ClipboardCard({
         style={{ backgroundColor: bandColor }}
         title={sourceDetail}
       >
-        <span className="absolute bottom-0 left-4 z-10 flex h-14 w-14 translate-y-1/3 items-center justify-center rounded-xl bg-white shadow-md">
+        <span className="absolute bottom-0 left-4 z-10 flex h-14 w-14 translate-y-1/3 items-center justify-center rounded-xl bg-surface shadow-md">
           {appIconSrc ? (
             <img src={appIconSrc} alt="" draggable={false} className="h-10 w-10 object-contain" />
           ) : (
@@ -738,6 +739,16 @@ export const ClipboardCard = memo(function ClipboardCard({
             <Clock3 className="h-3 w-3" aria-hidden />
             {formatTime(item.lastUsedAt)}
           </span>
+
+          {item.useCount > 1 && (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600"
+              title={locale ? tr(locale, "copyHistory") : "Copy history"}
+            >
+              <History className="h-3 w-3" aria-hidden />
+              ×{item.useCount}
+            </span>
+          )}
 
           {chars && <span className="shrink-0 text-xs text-gray-500">{chars} chars</span>}
           {width && height && (

@@ -8,6 +8,8 @@
     "build": "tsc && vite build",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --lib",
+    "memory:report": "powershell -ExecutionPolicy Bypass -File scripts/memory-report.ps1 -Launch -HideAfterSettle",
     "preview": "vite preview",
     "website:dev": "vite --config website/vite.config.ts",
     "website:build": "vite build --config website/vite.config.ts",

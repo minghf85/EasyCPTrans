@@ -2,7 +2,7 @@
 use enigo::{Enigo, Key, KeyboardControllable};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, PhysicalPosition, WebviewWindowBuilder, WindowEvent,
 };
@@ -19,9 +19,35 @@ mod pipeline;
 mod privacy;
 mod process_stats;
 mod shortcuts;
+mod super_v;
 mod sync;
+mod win_key_hook;
 
 static APP_EXITING: AtomicBool = AtomicBool::new(false);
+
+/// Tray items whose label depends on application state.
+struct TrayMenuState {
+    recording_item: CheckMenuItem<tauri::Wry>,
+}
+
+/// A checked "记录剪贴板" entry rather than a Pause/Resume label pair: the
+/// checkmark carries the state, so the text never has to change and the menu
+/// reads as a plain switch.
+pub(crate) fn update_tray_recording(app: &tauri::AppHandle, enabled: bool) {
+    if let Some(state) = app.try_state::<TrayMenuState>() {
+        let _ = state.recording_item.set_checked(enabled);
+    }
+}
+
+/// Tray labels in the configured locale. Native menu text is fixed at build
+/// time, so this is read once on startup.
+fn tray_labels(locale: &str) -> (&'static str, &'static str) {
+    match locale {
+        "en" => ("Record clipboard", "Quit EasyCPTrans"),
+        "zh-TW" => ("記錄剪貼簿", "結束 EasyCPTrans"),
+        _ => ("记录剪贴板", "退出 EasyCPTrans"),
+    }
+}
 
 pub(crate) fn simulate_paste_impl() {
     let mut enigo = Enigo::new();
@@ -266,7 +292,7 @@ fn create_main_window(app: &mut tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-fn save_window_state(app: &tauri::AppHandle) {
+pub(crate) fn save_window_state(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -333,14 +359,23 @@ pub fn run() {
             };
 
             let db_path = final_db_dir.join("clipboard.db");
-            let pool = tauri::async_runtime::block_on(async {
+            let (pool, migration) = tauri::async_runtime::block_on(async {
                 let pool = db::open_pool(&db_path).await?;
                 db::ensure_schema(&pool).await?;
-                Ok::<_, sqlx::Error>(pool)
+                let migration = db::check_and_migrate(&pool, &db_path).await?;
+                Ok::<_, sqlx::Error>((pool, migration))
             })?;
+            if migration.pending {
+                println!(
+                    "[EasyCPTrans] Legacy database detected ({} items): waiting for user consent before migrating.",
+                    migration.item_count
+                );
+            }
             app.manage(db::AppState {
                 pool,
                 ingest_lock: tokio::sync::Mutex::new(()),
+                migration_pending: std::sync::atomic::AtomicBool::new(migration.pending),
+                db_path: db_path.clone(),
             });
             app.manage(lan_sync::LanSyncState::new());
 
@@ -371,9 +406,18 @@ pub fn run() {
 
             lan_sync::initialize_lan_sync(app.handle());
 
-            let show_item = MenuItem::with_id(app, "show", "Show EasyCPTrans", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let (recording_label, quit_label) =
+                tray_labels(&commands::read_app_config(app.handle()).locale);
+            let recording_item = CheckMenuItem::with_id(
+                app,
+                "toggle-recording",
+                recording_label,
+                true,
+                commands::read_app_config(app.handle()).recording_enabled,
+                None::<&str>,
+            )?;
+            let quit_item = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&recording_item, &quit_item])?;
 
             TrayIconBuilder::new()
                 .icon(
@@ -384,10 +428,10 @@ pub fn run() {
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = memory::show_window(&window);
-                            let _ = window.set_focus();
+                    "toggle-recording" => {
+                        let enabled = commands::read_app_config(app).recording_enabled;
+                        if let Err(err) = commands::apply_recording_enabled(app, !enabled) {
+                            println!("[EasyCPTrans] Failed to toggle recording: {}", err);
                         }
                     }
                     "quit" => {
@@ -414,6 +458,8 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+
+            app.manage(TrayMenuState { recording_item });
 
             Ok(())
         })
@@ -458,6 +504,15 @@ pub fn run() {
             commands::load_history,
             commands::get_text_item,
             commands::get_image_content,
+            commands::get_copy_events,
+            commands::get_tag_summary,
+            commands::rename_tag_everywhere,
+            commands::set_recording_enabled,
+            commands::get_windows_clipboard_history,
+            commands::set_windows_clipboard_history,
+            commands::get_migration_status,
+            commands::apply_migration,
+            commands::quit_app,
             commands::get_privacy_status,
             commands::set_privacy_password,
             commands::protect_item,
@@ -484,6 +539,9 @@ pub fn run() {
             shortcuts::refresh_global_shortcuts,
             shortcuts::probe_shortcut_available,
             shortcuts::sync_queue_state,
+            super_v::super_v_status,
+            super_v::disable_super_v_hotkey,
+            super_v::restart_system,
             sync::trigger_sync,
             sync::verify_webdav,
             lan_sync::lan_sync_status,

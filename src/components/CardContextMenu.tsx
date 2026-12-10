@@ -11,6 +11,7 @@ import {
   Check,
   Copy,
   EyeOff,
+  History,
   Languages,
   Loader2,
   Maximize2,
@@ -93,6 +94,8 @@ export interface CardContextMenuProps {
   onQuickEdit: (item: HistoryItem) => void;
   onOcrOpen: (item: HistoryItem) => void;
   onZoom: (item: HistoryItem) => void;
+  /** Opens the copy timeline (when/from where this content was copied). */
+  onHistory: (item: HistoryItem) => void;
   onNotify: (message: string) => void;
 }
 
@@ -147,6 +150,16 @@ export function CardContextMenu(props: CardContextMenuProps) {
         label: tr(locale, "copy"),
         run: () => props.onCopy(item),
       },
+      ...(!hasPrivacy
+        ? [
+            {
+              key: "history",
+              icon: <History className="h-3.5 w-3.5 shrink-0" aria-hidden />,
+              label: tr(locale, "copyHistory"),
+              run: () => props.onHistory(item),
+            },
+          ]
+        : []),
     ],
     [
       {

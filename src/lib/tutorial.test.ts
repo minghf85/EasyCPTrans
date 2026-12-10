@@ -11,7 +11,7 @@ import {
 const shortcuts: TutorialContext["shortcuts"] = {
   togglePanel: "CommandOrControl+Shift+V",
   quickPastePrefix: "CommandOrControl+Shift",
-  queueStep: "CommandOrControl+Alt+V",
+  queueStep: "CommandOrControl+Alt+Q",
   stackPrefix: "CommandOrControl+Alt",
   translate: "Alt+C",
   itemTag: "T",

@@ -14,6 +14,7 @@ import {
   GripHorizontal,
   Link2,
   Monitor,
+  Pause,
   Pin,
   RefreshCw,
   Tags,
@@ -21,15 +22,19 @@ import {
   Settings2,
   Square,
   Star,
+  X,
 } from "lucide-react";
 import "./App.css";
 
 import { ClipboardCard, type CardActions } from "./components/ClipboardCard";
+import { CopyHistoryModal } from "./components/CopyHistoryModal";
 import { EmptyState } from "./components/EmptyState";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { ImageLightbox } from "./components/ImageLightbox";
 import { MemoryChip } from "./components/MemoryChip";
+import { MigrationModal } from "./components/MigrationModal";
 import { OcrResultModal } from "./components/OcrResultModal";
+import { OnboardingModal } from "./components/OnboardingModal";
 import { PasswordPromptModal } from "./components/PasswordPromptModal";
 import { CardContextMenu } from "./components/CardContextMenu";
 import { MatchPanel, MATCH_DRAG_MIME, writeMatchDragData } from "./components/RegexMatchStack";
@@ -48,7 +53,7 @@ import {
   surfaceInteractive,
   transition,
 } from "./components/ui";
-import { resetClipboardStack, useClipboardWatcher, setInjectedOverrideSig } from "./hooks/useClipboardWatcher";
+import { resetClipboardStack, useClipboardWatcher, setInjectedOverrideSig, setRecordingPaused } from "./hooks/useClipboardWatcher";
 import { useHistory } from "./hooks/useHistory";
 import { api } from "./lib/api";
 import { fetchImageDataUrl } from "./lib/imageCache";
@@ -69,10 +74,10 @@ import {
   type FilterState,
   type Scope,
 } from "./lib/filter";
-import type { HistoryItem, ManagedTag } from "./types";
+import type { HistoryItem, ManagedTag, TagSummary } from "./types";
 
 const DEFAULT_SHORTCUT = "CommandOrControl+Shift+V";
-const DEFAULT_QUEUE_STEP_SHORTCUT = "CommandOrControl+Alt+V";
+const DEFAULT_QUEUE_STEP_SHORTCUT = "CommandOrControl+Alt+Q";
 const DEFAULT_QUICK_PASTE_PREFIX = "CommandOrControl+Shift";
 const DEFAULT_STACK_SHORTCUT_PREFIX = "CommandOrControl+Alt";
 const DEFAULT_WORD_TRANSLATE_SHORTCUT = "Alt+C";
@@ -84,6 +89,8 @@ const DEFAULT_ITEM_OCR_SHORTCUT = "O";
 /** Enlarges the selected image. Only images respond to it. */
 const DEFAULT_ITEM_ZOOM_SHORTCUT = "Z";
 const DEFAULT_TAG_COLOR = "#0f6cbd";
+/** Rows added per growth step of the on-demand history window. */
+const LOAD_STEP = 300;
 const SYSTEM_TAGS: Array<ManagedTag & { key: ActiveView }> = [
   { id: "sys-text", name: "Text", common: true, color: "#0078d4", system: true, key: "text" },
   { id: "sys-image", name: "Image", common: true, color: "#107c10", system: true, key: "image" },
@@ -257,15 +264,26 @@ function MainApp() {
   const [apiTranslateEnabled, setApiTranslateEnabled] = useState(false);
   const [ocrEnabled, setOcrEnabled] = useState(true);
   const [showMemoryUsage, setShowMemoryUsage] = useState(false);
+  const [recordingEnabled, setRecordingEnabled] = useState(true);
+  const [tagSummary, setTagSummary] = useState<TagSummary | null>(null);
   const [managedTags, setManagedTags] = useState<ManagedTag[]>([]);
   const [tagManageBusy, setTagManageBusy] = useState(false);
   const [tagSelectorOpen, setTagSelectorOpen] = useState(false);
   const [cardMenu, setCardMenu] = useState<{ itemId: number; x: number; y: number } | null>(null);
   const [page, setPage] = useState(0);
+  /** How many rows the on-demand window asks for; grows as the strip pages on. */
+  const [visibleCount, setVisibleCount] = useState(LOAD_STEP);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [queuedIds, setQueuedIds] = useState<number[]>([]);
   const [lightbox, setLightbox] = useState<{ item: HistoryItem; src: string } | null>(null);
   const [matchPanel, setMatchPanel] = useState<{ item: HistoryItem; group: TagMatchGroup } | null>(null);
+  const [copyHistoryItem, setCopyHistoryItem] = useState<HistoryItem | null>(null);
+  /** Set while a legacy database waits for the user's upgrade consent. */
+  const [migration, setMigration] = useState<{ itemCount: number } | null>(null);
+  /** False only once the config says first-run setup has not happened yet. */
+  const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [migrationChecked, setMigrationChecked] = useState(false);
   // True while a match row is in flight, so the strip only lights up for that
   // drag and not for unrelated ones (file drops from other apps, text selections).
   const [matchDragging, setMatchDragging] = useState(false);
@@ -307,6 +325,7 @@ function MainApp() {
         const nextItemOcrShortcut = normalizeShortcutValue(cfg.itemOcrShortcut, DEFAULT_ITEM_OCR_SHORTCUT);
         const nextItemZoomShortcut = normalizeShortcutValue(cfg.itemZoomShortcut, DEFAULT_ITEM_ZOOM_SHORTCUT);
         setLocale(normalizeLocale(cfg.locale));
+        setOnboardingDone(cfg.onboardingCompleted !== false);
         if (
           nextShortcut !== (cfg.shortcut ?? "") ||
           nextQueueStepShortcut !== (cfg.queueStepShortcut ?? "") ||
@@ -353,6 +372,7 @@ function MainApp() {
         setApiTranslateEnabled(Boolean(cfg.apiTranslateEnabled));
         setOcrEnabled(cfg.ocrEnabled !== false);
         setShowMemoryUsage(Boolean(cfg.showMemoryUsage));
+        setRecordingEnabled(cfg.recordingEnabled !== false);
         if (Array.isArray(cfg.managedTags)) {
           const sanitized = sanitizeManagedTags(cfg.managedTags);
           setManagedTags(sanitized);
@@ -363,6 +383,49 @@ function MainApp() {
       })
       .catch((e) => console.error(e))
       .finally(() => setConfigReady(true));
+  }, []);
+
+  // The watcher keeps a module-level copy of the switch so toggling never
+  // rebuilds its listen registrations; this is the one place that feeds it.
+  useEffect(() => {
+    setRecordingPaused(!recordingEnabled);
+  }, [recordingEnabled]);
+
+  // The tray flips recording through Rust, so the window follows that event
+  // instead of assuming it was the one that made the change.
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<boolean>("eacptrans://recording-state", ({ payload }) => {
+      if (typeof payload === "boolean") setRecordingEnabled(payload);
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(console.error);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  // A legacy database must not be upgraded silently; the modal collects the
+  // consent and `apply_migration` rewrites it (with a backup) from there.
+  useEffect(() => {
+    let disposed = false;
+    void api
+      .getMigrationStatus()
+      .then((status) => {
+        if (!disposed && status.pending) setMigration({ itemCount: status.itemCount });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!disposed) setMigrationChecked(true);
+      });
+    return () => {
+      disposed = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -411,27 +474,83 @@ function MainApp() {
     setPage(0);
   }, [debouncedSearch, scope, activeTags, advancedFilters, activeView]);
 
-  const { history, reload: reloadHistory } = useHistory(historyLimit, setErrorMsg);
+  const filterState = { search: debouncedSearch, scope, activeTags, ...advancedFilters };
+  const hasFilters = isFilterActive(filterState as FilterState);
+  // On-demand loading: the strip only asks for the rows it is close to, and
+  // grows the window as the user pages on. A filter has to look at every row,
+  // so while one is active the window lifts back to the full limit.
+  const loadLimit = hasFilters ? historyLimit : Math.min(historyLimit, visibleCount);
+  const { history, reload: reloadHistory } = useHistory(loadLimit, setErrorMsg);
   useClipboardWatcher(0, setErrorMsg);
   const sourceHistory = history;
-  const filterState = { search: debouncedSearch, scope, activeTags, ...advancedFilters };
   const filtered = useMemo(
     () => applyFilters(sourceHistory, filterState as FilterState),
     [sourceHistory, debouncedSearch, scope, activeTags, advancedFilters],
   );
 
-  const tagCounts = useMemo(() => aggregateTags(sourceHistory), [sourceHistory]);
+  // Whole-database tag/device statistics, so the tab bar stays complete even
+  // though the strip only holds a window of history.
+  useEffect(() => {
+    let disposed = false;
+    let timer: number | null = null;
+    const refresh = () => {
+      void api
+        .getTagSummary()
+        .then((summary) => {
+          if (!disposed) setTagSummary(summary);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    let unlisten: (() => void) | undefined;
+    void listen("clipboard-changed", () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        refresh();
+      }, 400);
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(console.error);
+    return () => {
+      disposed = true;
+      if (timer !== null) window.clearTimeout(timer);
+      unlisten?.();
+    };
+  }, []);
+
+  // Tag counts come from the summary so tags whose items sit outside the loaded
+  // window keep their tabs. The loaded window is merged in as a fallback while
+  // the summary is stale — it refreshes on clipboard-changed, which can trail.
+  const tagCounts = useMemo(() => {
+    if (!tagSummary) return aggregateTags(sourceHistory);
+    const known = new Set(tagSummary.tagCounts.map(({ tag }) => tag.toLowerCase()));
+    const fresh = aggregateTags(sourceHistory).filter(({ tag }) => !known.has(tag.toLowerCase()));
+    return [...tagSummary.tagCounts, ...fresh].sort(
+      (a, b) => b.count - a.count || a.tag.localeCompare(b.tag),
+    );
+  }, [tagSummary, sourceHistory]);
+  const deviceNames = useMemo(() => {
+    const names = new Set<string>();
+    for (const name of tagSummary?.deviceNames ?? []) {
+      const trimmed = name.trim();
+      if (trimmed) names.add(trimmed);
+    }
+    for (const item of sourceHistory) {
+      const trimmed = item.metadata?.deviceName?.[0]?.trim();
+      if (trimmed) names.add(trimmed);
+    }
+    return names;
+  }, [tagSummary, sourceHistory]);
   const tagCountMap = useMemo(
     () => new Map(tagCounts.map(({ tag, count }) => [tag, count])),
     [tagCounts],
   );
   const allKnownTags = useMemo(() => {
     const map = new Map<string, ManagedTag>();
-    const deviceNames = new Set(
-      sourceHistory
-        .map((item) => item.metadata?.deviceName?.[0]?.trim())
-        .filter((name): name is string => Boolean(name)),
-    );
     for (const deviceName of deviceNames) {
       map.set(deviceName.toLowerCase(), {
         id: deviceTagId(deviceName),
@@ -479,13 +598,8 @@ function MainApp() {
       }
     }
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [managedTags, sourceHistory, tagCounts]);
+  }, [managedTags, deviceNames, tagCounts]);
   const tabList = useMemo(() => {
-    const deviceNames = new Set(
-      sourceHistory
-        .map((item) => item.metadata?.deviceName?.[0]?.trim())
-        .filter((name): name is string => Boolean(name)),
-    );
     const systemTabs = SYSTEM_TAGS.map((systemTag) => {
       const current = allKnownTags.find((tag) => tag.id === systemTag.id) ?? systemTag;
       return current.common
@@ -558,7 +672,7 @@ function MainApp() {
       { key: "tag-manager" as const, label: tr(locale, "tagAdmin"), dotClass: "dot-tag", icon: Tags },
       { key: "settings" as const, label: tr(locale, "settings"), dotClass: "dot-settings", icon: Settings2 },
     ];
-  }, [allKnownTags, sourceHistory, locale]);
+  }, [allKnownTags, deviceNames, locale]);
   const selectableTags = useMemo(
     () =>
       [...allKnownTags].sort(
@@ -591,8 +705,19 @@ function MainApp() {
     () => filtered.slice(page * pageSize, (page + 1) * pageSize),
     [filtered, page, pageSize],
   );
-  const hasFilters = isFilterActive(filterState as FilterState);
   const cardStripRef = useRef<HTMLDivElement | null>(null);
+
+  // Grow the window once the user pages toward its end. Waiting until the last
+  // fetch has landed (`history.length === loadLimit`) keeps this from stacking
+  // reloads while one is still in flight.
+  useEffect(() => {
+    if (hasFilters) return;
+    if (loadLimit >= historyLimit) return;
+    if (history.length < loadLimit) return;
+    if (page >= totalPages - 2) {
+      setVisibleCount((prev) => Math.min(historyLimit, prev + LOAD_STEP));
+    }
+  }, [hasFilters, loadLimit, historyLimit, history.length, page, totalPages]);
 
   useEffect(() => {
     const bindHorizontalWheel = (elementId: string) => {
@@ -658,10 +783,15 @@ function MainApp() {
     }
   }, [activeView, currentPageItems, selectedId, page]);
 
+  // Prune queued ids that no longer exist — but only trust the loaded list when
+  // it is actually complete, or queued items outside the on-demand window would
+  // be silently unqueued on every reload.
   useEffect(() => {
+    const windowComplete = sourceHistory.length < loadLimit || loadLimit >= historyLimit;
+    if (!windowComplete) return;
     const ids = new Set(sourceHistory.map((item) => item.id));
     setQueuedIds((prev) => prev.filter((id) => ids.has(id)));
-  }, [sourceHistory]);
+  }, [sourceHistory, loadLimit, historyLimit]);
 
   const handleScrollTabs = (direction: "left" | "right") => {
     const node = document.getElementById("filter-scroll");
@@ -737,9 +867,26 @@ function MainApp() {
     setActiveView("all");
   };
 
-  const getPlainTextFromItem = (item: HistoryItem | { content: string; contentType: "text" }) => {
-    if (item.contentType === "text") return item.content;
-    if (item.contentType === "file") return item.content;
+  /**
+   * Text bodies travel over IPC truncated; everything that writes the content
+   * somewhere (clipboard, drag, plain-text paste) has to fetch the full body
+   * first, or a long text would silently arrive cut off.
+   */
+  const resolveFullText = async (
+    item: HistoryItem | { id: number; content: string; contentType: string },
+  ) => {
+    if (item.contentType !== "text") return item.content;
+    if (!("contentTruncated" in item) || !item.contentTruncated) return item.content;
+    const full = await api.getTextItem(item.id);
+    return full.content;
+  };
+
+  const getPlainTextFromItem = async (
+    item: HistoryItem | { id: number; content: string; contentType: string },
+  ) => {
+    if (item.contentType === "text" || item.contentType === "file") {
+      return resolveFullText(item);
+    }
     return null;
   };
 
@@ -758,7 +905,7 @@ function MainApp() {
     }
 
     if (options?.plainText) {
-      const plainText = getPlainTextFromItem(item);
+      const plainText = await getPlainTextFromItem(item);
       if (plainText === null) {
         throw new Error("Plain-text paste is only supported for text and file items.");
       }
@@ -768,8 +915,9 @@ function MainApp() {
     }
 
     if (item.contentType === "text") {
-      await writeText(item.content);
-      setInjectedOverrideSig(item.content);
+      const fullText = await resolveFullText(item);
+      await writeText(fullText);
+      setInjectedOverrideSig(fullText);
       return;
     }
 
@@ -1112,6 +1260,16 @@ function MainApp() {
     }
   };
 
+  const handleToggleRecording = async () => {
+    const next = !recordingEnabled;
+    try {
+      await api.setRecordingEnabled(next);
+      setRecordingEnabled(next);
+    } catch (err) {
+      setErrorMsg("Recording toggle failed: " + String(err));
+    }
+  };
+
   const handleSettingsSaved = (settings: {
     shortcut: string;
     queueStepShortcut: string;
@@ -1138,6 +1296,7 @@ function MainApp() {
     apiTranslateTargetLang: string;
     ocrEnabled: boolean;
     showMemoryUsage: boolean;
+    recordingEnabled: boolean;
     locale: Locale;
   }) => {
     setLocale(settings.locale);
@@ -1159,6 +1318,7 @@ function MainApp() {
     setPageSize(settings.pageSize);
     setHistoryLimit(settings.historyLimit);
     setShowMemoryUsage(settings.showMemoryUsage);
+    setRecordingEnabled(settings.recordingEnabled);
     setApiTranslateEnabled(settings.apiTranslateEnabled);
     setOcrEnabled(settings.ocrEnabled);
   };
@@ -1219,8 +1379,8 @@ function MainApp() {
 
   // Anything modal, or a different page of the app, takes precedence over the menu.
   useEffect(() => {
-    if (privacyAction || ocrPanel || lightbox || matchPanel) setCardMenu(null);
-  }, [privacyAction, ocrPanel, lightbox, matchPanel]);
+    if (privacyAction || ocrPanel || lightbox || matchPanel || copyHistoryItem) setCardMenu(null);
+  }, [privacyAction, ocrPanel, lightbox, matchPanel, copyHistoryItem]);
 
   useEffect(() => {
     if (activeView === "settings" || activeView === "tag-manager") setCardMenu(null);
@@ -1246,15 +1406,33 @@ function MainApp() {
     [openCardMenu],
   );
 
+  // First run: the setup asks about Windows clipboard history and Win+V before
+  // anything else; the tour stays behind it and opens once it is answered.
+  useEffect(() => {
+    if (!configReady || !migrationChecked) return;
+    if (migration || onboardingDone !== false) return;
+    setOnboardingOpen(true);
+  }, [configReady, migrationChecked, migration, onboardingDone]);
+
+  const handleOnboardingComplete = useCallback((result: { winVApplied: boolean }) => {
+    setOnboardingOpen(false);
+    setOnboardingDone(true);
+    if (result.winVApplied) setTogglePanelShortcut(normalizeLocalShortcut("Super+V"));
+    void api.setConfig({ onboardingCompleted: true }).catch((err) => {
+      console.error("Save onboarding flag failed:", err);
+    });
+  }, []);
+
   // First run: open the tour once, after the config has landed so the copy is in
   // the user's language and the shortcut cheat sheet quotes the real keys.
   // Skipping and finishing both write the flag; Settings starts it again.
   useEffect(() => {
     if (!configReady) return;
+    if (onboardingOpen) return;
     if (localStorage.getItem(TUTORIAL_SEEN_KEY)) return;
     const timer = window.setTimeout(() => setTutorialOpen(true), 500);
     return () => window.clearTimeout(timer);
-  }, [configReady]);
+  }, [configReady, onboardingOpen]);
 
   const closeTutorial = useCallback(() => {
     localStorage.setItem(TUTORIAL_SEEN_KEY, "1");
@@ -1380,7 +1558,7 @@ function MainApp() {
     if (localizedReserved.includes(cleaned.toLowerCase())) {
       throw new Error("This name is reserved for a system tag.");
     }
-    if (sourceHistory.some((item) => item.metadata?.deviceName?.some((name) => name === cleaned))) {
+    if (deviceNames.has(cleaned)) {
       throw new Error("Device tags are managed automatically.");
     }
     await saveManagedTags([...allKnownTags, { name: cleaned, common: false, color: DEFAULT_TAG_COLOR }]);
@@ -1423,15 +1601,9 @@ function MainApp() {
         setActiveView((prev) => (prev === `tag:${from}` ? (`tag:${cleaned}` as ActiveView) : prev));
         return;
       }
-      const affected = sourceHistory.filter((item) => item.tags.includes(from));
-      await Promise.all(
-        affected.map((item) =>
-          api.setTags(
-            item.id,
-            item.tags.map((tag) => (tag === from ? cleaned : tag)),
-          ),
-        ),
-      );
+      // Bulk rename runs in Rust: with windowed loading the affected rows may
+      // not be in memory, so a per-item loop here would silently skip them.
+      await api.renameTag(from, cleaned);
       await saveManagedTags(
         allKnownTags.map((tag) =>
           tag.name === from ? { ...tag, name: cleaned } : tag,
@@ -1450,10 +1622,9 @@ function MainApp() {
     }
     setTagManageBusy(true);
     try {
-      const affected = sourceHistory.filter((item) => item.tags.includes(tag));
-      await Promise.all(
-        affected.map((item) => api.setTags(item.id, item.tags.filter((value) => value !== tag))),
-      );
+      // `to: null` removes the tag from every row in Rust, for the same reason
+      // the rename does: the affected rows may be outside the loaded window.
+      await api.renameTag(tag, null);
       await saveManagedTags(allKnownTags.filter((value) => value.name !== tag));
       setActiveTags((prev) => prev.filter((value) => value !== tag));
       setActiveView((prev) => (prev === `tag:${tag}` ? "all" : prev));
@@ -1614,6 +1785,13 @@ function MainApp() {
         scheduleBlurHide();
       } else {
         clearBlurTimer();
+        // The user left the panel (typically to copy something) and came back:
+        // the old search no longer describes what they are looking for, and it
+        // would silently hide the copy they just made.
+        if (!alwaysOnTopRef.current) {
+          setSearch("");
+          setDebouncedSearch("");
+        }
       }
     }).then((fn) => {
       unlisten = fn;
@@ -1673,6 +1851,8 @@ function MainApp() {
     ocrPanelOpen: ocrPanel !== null,
     matchPanelOpen: matchPanel !== null,
     lightboxOpen: lightbox !== null,
+    copyHistoryOpen: copyHistoryItem !== null,
+    migrationOpen: migration !== null,
     tutorialOpen,
   });
   handlersRef.current = {
@@ -1709,6 +1889,8 @@ function MainApp() {
     ocrPanelOpen: ocrPanel !== null,
     matchPanelOpen: matchPanel !== null,
     lightboxOpen: lightbox !== null,
+    copyHistoryOpen: copyHistoryItem !== null,
+    migrationOpen: migration !== null,
     tutorialOpen,
   };
 
@@ -1721,6 +1903,13 @@ function MainApp() {
 
       const s = keydownStateRef.current;
       const h = handlersRef.current;
+
+      // The migration prompt is a required answer; stray shortcuts — including
+      // Escape — wait until it has been dealt with.
+      if (s.migrationOpen) {
+        if (event.key === "Escape") event.preventDefault();
+        return;
+      }
 
       if (event.key === "Escape") {
         event.preventDefault();
@@ -1773,6 +1962,8 @@ function MainApp() {
             s.ocrPanelOpen ||
             s.matchPanelOpen ||
             s.lightboxOpen ||
+            s.copyHistoryOpen ||
+            s.migrationOpen ||
             s.tutorialOpen,
           editingField: isEditingField(target),
         })
@@ -1938,7 +2129,7 @@ function MainApp() {
   return (
     <div
       ref={shellRef}
-      className="relative flex h-screen flex-col overflow-hidden rounded-xl border border-gray-200 bg-slate-50 text-gray-900"
+      className="relative flex h-screen flex-col overflow-hidden rounded-xl border border-gray-200 bg-surface text-gray-900"
     >
       {/* Invisible strips along the frameless window's edges, for dragging it. */}
       <div
@@ -2014,8 +2205,8 @@ function MainApp() {
           <button
             type="button"
             data-tour="search-toggle"
-            className={`h-9 w-9 ${iconButton}`}
-            title={`${tr(locale, "search")} (tag/app/type/date/size)`}
+            className={`h-9 w-9 ${searchOpen ? iconButtonActive : iconButton}`}
+            title={`${tr(locale, "search")} · Ctrl+F`}
             aria-label={tr(locale, "search")}
             aria-expanded={searchOpen}
             onClick={() => {
@@ -2029,25 +2220,47 @@ function MainApp() {
           >
             <Search className="h-4 w-4" aria-hidden />
           </button>
-          <div
-            className={`overflow-hidden transition-all duration-200 ease-out ${
-              searchOpen ? "ml-2 w-72 opacity-100" : "w-0 opacity-0"
-            }`}
-          >
-            <input
-              autoFocus={searchOpen}
-              data-tour="search-input"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder='Search… tag:work app:chrome type:text "exact phrase"'
-              className={`h-9 ${input}`}
-            />
-          </div>
+          {/* Rendered only while open: a collapsed input still paints its border
+              through the width transition, which read as a stray vertical line. */}
+          {searchOpen && (
+            <div className="eacp-animate-fade relative ml-2 flex items-center">
+              <input
+                autoFocus
+                data-tour="search-input"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setSearchOpen(false);
+                  setSearch("");
+                  setDebouncedSearch("");
+                }}
+                placeholder='Search… tag:work app:chrome type:text "exact phrase"'
+                className={`h-9 w-64 pr-8 ${input}`}
+              />
+              {search && (
+                <button
+                  type="button"
+                  title={tr(locale, "searchClear")}
+                  aria-label={tr(locale, "searchClear")}
+                  onClick={() => {
+                    setSearch("");
+                    setDebouncedSearch("");
+                  }}
+                  className={`absolute right-1 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700 ${transition} ${focusRing}`}
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <button
           type="button"
-          className={`h-9 w-9 ${iconButton}`}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           onClick={() => handleScrollTabs("left")}
           aria-label={tr(locale, "scrollTabsLeft")}
         >
@@ -2108,14 +2321,14 @@ function MainApp() {
                   <TabIcon
                     className={`h-4 w-4 ${
                       key === "settings" && settingsSaveState === "saving" ? "animate-spin" : ""
-                    }`}
+                    } ${active ? "text-gray-500" : "text-gray-400"}`}
                     aria-hidden
                   />
                   {/* Drawn 8px below the tab so it lands on the bar's bottom
                       border instead of floating above it. */}
                   {active && (
                     <span
-                      className="absolute -bottom-2 left-2 right-2 h-0.5 rounded-full bg-blue-600"
+                      className="absolute -bottom-2 left-2 right-2 h-0.5 rounded-full bg-brand"
                       aria-hidden
                     />
                   )}
@@ -2148,7 +2361,7 @@ function MainApp() {
                             className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition-all duration-200 ease-out active:scale-[0.98] ${focusRing} ${
                               tagActive
                                 ? ""
-                                : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                                : "border-gray-200 bg-surface text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                             }`}
                             onClick={() => toggleTag(tag.name)}
                           >
@@ -2171,7 +2384,7 @@ function MainApp() {
 
         <button
           type="button"
-          className={`h-9 w-9 ${iconButton}`}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           onClick={() => handleScrollTabs("right")}
           aria-label={tr(locale, "scrollTabsRight")}
         >
@@ -2185,6 +2398,18 @@ function MainApp() {
               if (activeView !== "settings") setActiveView("settings");
             }}
           />
+        )}
+
+        {!recordingEnabled && (
+          <button
+            type="button"
+            onClick={() => void handleToggleRecording()}
+            title={tr(locale, "recordingResumeHint")}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-700 transition-[color,background-color,border-color] duration-200 ease-out hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:scale-[0.98]"
+          >
+            <Pause className="h-3.5 w-3.5" aria-hidden />
+            {tr(locale, "recordingPausedChip")}
+          </button>
         )}
       </header>
 
@@ -2203,6 +2428,8 @@ function MainApp() {
             ref={settingsModalRef}
             locale={locale}
             onStartTutorial={startTutorial}
+            onRerunOnboarding={() => setOnboardingOpen(true)}
+            onShortcutChanged={(next) => setTogglePanelShortcut(normalizeLocalShortcut(next))}
             onSaved={handleSettingsSaved}
           />
         </div>
@@ -2317,6 +2544,7 @@ function MainApp() {
           onQuickEdit={handleQuickEdit}
           onOcrOpen={handleOcrOpen}
           onZoom={handleZoomSelected}
+          onHistory={setCopyHistoryItem}
           onNotify={setErrorMsg}
         />
       )}
@@ -2348,6 +2576,35 @@ function MainApp() {
           onPasteText={(text) => void handleOcrPasteText(ocrPanel.item, text)}
           onSavedAsItem={() => void reloadHistory()}
           onNotify={setErrorMsg}
+        />
+      )}
+
+      {migration && (
+        <MigrationModal
+          itemCount={migration.itemCount}
+          locale={locale}
+          onApply={async () => {
+            await api.applyMigration();
+            // The backend emits `clipboard-changed`, which reloads the strip
+            // and the tag summary; closing the modal is all that is left.
+            setMigration(null);
+          }}
+          onQuit={() => {
+            void api.quitApp();
+          }}
+        />
+      )}
+
+      {onboardingOpen && (
+        <OnboardingModal locale={locale} onComplete={handleOnboardingComplete} />
+      )}
+
+      {copyHistoryItem && (
+        <CopyHistoryModal
+          key={copyHistoryItem.id}
+          item={copyHistoryItem}
+          locale={locale}
+          onClose={() => setCopyHistoryItem(null)}
         />
       )}
 

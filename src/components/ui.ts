@@ -31,7 +31,7 @@ export const transition = "transition-[color,background-color,border-color,opaci
 export const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
 
 /** Focus for an item inside a popup or a dense list: the native-menu treatment. */
-export const focusFill = "focus:outline-none focus:bg-blue-600 focus:text-white";
+export const focusFill = "focus:outline-none focus:bg-brand focus:text-white";
 
 /** Focus for a text field: a coloured edge plus a soft halo, not a second border. */
 export const focusHalo =
@@ -39,9 +39,9 @@ export const focusHalo =
 
 /* ────────────────────────────── Regions ────────────────────────────── */
 
-/** Top navigation bar. One hairline separates it from the tray. */
+/** Top navigation bar. One hairline separates it from the content below. */
 export const navBar =
-  "flex shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3 py-2";
+  "flex shrink-0 items-center gap-2 border-b border-gray-200 bg-surface px-3 py-2";
 
 /**
  * The tray the cards sit in: a recessed well, so the cards read as objects on a
@@ -54,7 +54,7 @@ export const tray =
 /* ────────────────────────────── Surfaces ───────────────────────────── */
 
 /** A bordered container: card, modal panel, list group. */
-export const surface = "rounded-xl border border-gray-200 bg-white shadow-sm";
+export const surface = "rounded-xl border border-gray-200 bg-surface shadow-sm";
 
 /** Hover for a bordered container: a firmer edge only — no shadow transition. */
 export const surfaceInteractive = `${transition} hover:border-gray-300`;
@@ -70,7 +70,7 @@ export const rowInteractive = `${row} hover:bg-gray-50`;
 
 /** Popup surface: the context menu. */
 export const menuSurface =
-  "fixed z-[60] flex items-start gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-md";
+  "fixed z-[60] flex items-start gap-1 rounded-xl border border-gray-200 bg-surface p-1 shadow-md";
 
 /** Column inside a popup. */
 export const menuColumn = "eacp-scroll max-h-[min(420px,calc(100vh-24px))] overflow-y-auto";
@@ -87,7 +87,7 @@ export const menuItem = [
 export const menuItemDanger = [
   "flex w-full cursor-default items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
   transition,
-  "text-red-600 hover:bg-red-50 focus:bg-red-600 focus:text-white focus:outline-none",
+  "text-red-600 hover:bg-red-50 focus:bg-red-500 focus:text-white focus:outline-none",
 ].join(" ");
 
 /** Divider between groups inside a popup. */
@@ -105,13 +105,13 @@ const buttonBase = [
 ].join(" ");
 
 /** Primary action. Pure colour, no shadow: the colour is the affordance. */
-export const buttonPrimary = `${buttonBase} bg-blue-600 text-white hover:bg-blue-700`;
+export const buttonPrimary = `${buttonBase} bg-brand text-white hover:bg-brand-hover`;
 
 /** Secondary action on a light surface. */
-export const buttonSecondary = `${buttonBase} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50`;
+export const buttonSecondary = `${buttonBase} border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50`;
 
 /** Destructive action, used sparingly and never as the default choice. */
-export const buttonDanger = `${buttonBase} border border-gray-300 bg-white text-red-600 hover:border-red-300 hover:bg-red-50`;
+export const buttonDanger = `${buttonBase} border border-gray-300 bg-surface text-red-600 hover:border-red-300 hover:bg-red-50`;
 
 /** Text-only action for dense toolbars and menu rows. */
 export const buttonGhost = `${buttonBase} text-gray-600 hover:bg-gray-100 hover:text-gray-900`;
@@ -125,19 +125,19 @@ const iconBase = [
 ].join(" ");
 
 /** Square control for toolbars and popup headers. */
-export const iconButton = `${iconBase} border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900`;
+export const iconButton = `${iconBase} border border-gray-300 bg-surface text-gray-600 hover:bg-gray-50 hover:text-gray-900`;
 
 /** Square control that is part of a group, so it carries no edge of its own. */
 export const iconButtonQuiet = `${iconBase} text-gray-500 hover:bg-gray-100 hover:text-gray-900`;
 
 /** Square control in its on state: one filled shape, no ring, no second edge. */
-export const iconButtonActive = `${iconBase} bg-blue-600 text-white hover:bg-blue-700`;
+export const iconButtonActive = `${iconBase} bg-brand text-white hover:bg-brand-hover`;
 
 /* ────────────────────────────── Fields ────────────────────────────── */
 
 /** Text input: one border, and a halo on focus rather than a ring around it. */
 export const input = [
-  "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900",
+  "w-full rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm text-gray-900",
   "placeholder:text-gray-400",
   transition,
   focusHalo,
@@ -168,7 +168,7 @@ export const pillAccent =
 
 /** Modal backdrop. */
 export const overlay =
-  "eacp-animate-fade fixed inset-0 z-[70] flex items-center justify-center bg-gray-900/50 p-4";
+  "eacp-animate-fade fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4";
 
 /** Modal container. The deepest shadow in the system; nothing goes past it. */
-export const modalPanel = "rounded-xl border border-gray-200 bg-white shadow-md";
+export const modalPanel = "rounded-xl border border-gray-200 bg-surface shadow-md";

@@ -15,7 +15,9 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 const DEFAULT_PANEL_SHORTCUT: &str = "CommandOrControl+Shift+V";
-const DEFAULT_QUEUE_STEP_SHORTCUT: &str = "CommandOrControl+Alt+V";
+// Ctrl+Alt+V is crowded on Chinese desktops (e.g. QQ screen recording), so the
+// queue-step default stays one key away.
+const DEFAULT_QUEUE_STEP_SHORTCUT: &str = "CommandOrControl+Alt+Q";
 const DEFAULT_QUICK_PASTE_PREFIX: &str = "CommandOrControl+Shift";
 const DEFAULT_STACK_SHORTCUT_PREFIX: &str = "CommandOrControl+Alt";
 const DEFAULT_WORD_TRANSLATE_SHORTCUT: &str = "Alt+C";
@@ -728,6 +730,19 @@ pub fn handle_plugin_shortcut<R: Runtime>(
     }
 }
 
+/// Toggle-panel action for the Win+V keyboard hook, mirroring what a registered
+/// toggle shortcut does: debounce, drop any stacked mode, then show/hide.
+pub(crate) fn trigger_toggle_panel_from_hook<R: Runtime>(app: &AppHandle<R>) {
+    if !should_emit_shortcut("Super+V") {
+        println!("[EasyCPTrans] Win+V hook suppressed by debounce");
+        return;
+    }
+    spawn_clear_stack_mode(app.clone());
+    if let Err(err) = crate::toggle_main_window_from_shortcut(app) {
+        println!("[EasyCPTrans] Win+V hook toggle failed: {}", err);
+    }
+}
+
 #[tauri::command]
 pub async fn sync_queue_state(ids: Vec<i64>) -> Result<(), String> {
     let mut queue = QUEUE_STATE
@@ -765,6 +780,9 @@ pub fn register_shortcuts<R: Runtime>(
     let mut registered = Vec::new();
     let mut failed = Vec::new();
     let mut seen = HashSet::new();
+    // Tracks whether the hook owns Win+V this pass; anything else turns it off.
+    #[cfg(target_os = "windows")]
+    let mut win_v_hooked = false;
 
     for (shortcut, action) in build_shortcut_bindings(config) {
         let normalized = canonicalize_shortcut(&shortcut);
@@ -779,6 +797,38 @@ pub fn register_shortcuts<R: Runtime>(
                 action: action_name(&action),
                 reason: "Duplicate shortcut in current configuration".to_string(),
             });
+            continue;
+        }
+
+        // Win+V belongs to the shell until Explorer starts with V in
+        // DisabledHotkeys (the reboot the UI asks for). Once that reboot has
+        // happened it registers like any other shortcut; until then the
+        // low-level hook keeps the panel reachable.
+        #[cfg(target_os = "windows")]
+        if matches!(&action, ShortcutAction::TogglePanel)
+            && normalized.eq_ignore_ascii_case("Super+V")
+        {
+            let natively_registered = normalized
+                .parse::<Shortcut>()
+                .ok()
+                .filter(|shortcut| manager.register(*shortcut).is_ok());
+            if let Some(shortcut) = natively_registered {
+                if let Ok(mut guard) = SHORTCUT_ACTIONS.lock() {
+                    guard.insert(shortcut.id(), (action.clone(), normalized.clone()));
+                }
+                println!(
+                    "[EasyCPTrans] Registered Win+V natively: action={}",
+                    action_name(&action)
+                );
+            } else {
+                crate::win_key_hook::set_super_v_capture(app, true);
+                win_v_hooked = true;
+                println!(
+                    "[EasyCPTrans] Win+V through keyboard hook (shell still owns it until the DisabledHotkeys reboot): action={}",
+                    action_name(&action)
+                );
+            }
+            registered.push(normalized);
             continue;
         }
 
@@ -830,6 +880,11 @@ pub fn register_shortcuts<R: Runtime>(
         }
     }
 
+    #[cfg(target_os = "windows")]
+    if !win_v_hooked {
+        crate::win_key_hook::set_super_v_capture(app, false);
+    }
+
     ShortcutRegistrationReport { registered, failed }
 }
 
@@ -846,6 +901,13 @@ pub async fn probe_shortcut_available(app: AppHandle, shortcut: String) -> Resul
     let normalized = canonicalize_shortcut(&shortcut);
     if normalized.is_empty() {
         return Ok(false);
+    }
+
+    // Win+V is reported available: on Windows the keyboard hook claims it at a
+    // lower level, so a failed RegisterHotKey probe would be misleading.
+    #[cfg(target_os = "windows")]
+    if normalized.eq_ignore_ascii_case("Super+V") {
+        return Ok(true);
     }
 
     let parsed_shortcut = normalized

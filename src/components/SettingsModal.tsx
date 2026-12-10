@@ -7,25 +7,49 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Cloud, Compass, Folder, RefreshCw, ScanText, Shield, Wifi } from "lucide-react";
+import {
+  Check,
+  Cloud,
+  Compass,
+  Folder,
+  Globe,
+  Keyboard,
+  Languages,
+  Loader2,
+  MousePointerClick,
+  RefreshCw,
+  ScanText,
+  Settings2,
+  Shield,
+  Wifi,
+} from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "../lib/api";
 import { LOCALE_OPTIONS, normalizeLocale, tr, type Locale } from "../lib/i18n";
+import { displayShortcut } from "../lib/tutorial";
+import { Switch } from "./Switch";
+import { WinVRestartPrompt } from "./WinVRestartPrompt";
 import {
   buttonPrimary,
   buttonSecondary,
-  checkbox,
+  focusRing,
   iconButton,
   input,
   inset,
   select,
   surface,
+  transition,
 } from "./ui";
 
 interface Props {
   locale: Locale;
   /** Replays the guided tour from the first step. */
   onStartTutorial: () => void;
+  /** Reopens the first-run setup dialog. */
+  onRerunOnboarding: () => void;
+  /** Follows a launcher-shortcut change made outside the Save flow (Win+V). */
+  onShortcutChanged?: (shortcut: string) => void;
   onSaved: (settings: {
     shortcut: string;
     queueStepShortcut: string;
@@ -52,6 +76,7 @@ interface Props {
     apiTranslateTargetLang: string;
     ocrEnabled: boolean;
     showMemoryUsage: boolean;
+    recordingEnabled: boolean;
     locale: Locale;
   }) => void;
 }
@@ -141,12 +166,14 @@ function isModifierKey(key: string) {
  * same tokens instead of repeating utility strings a dozen times. */
 
 function Section({
+  id,
   title,
   description,
   icon,
   tourId,
   children,
 }: {
+  id: string;
   title: string;
   description?: string;
   icon?: ReactNode;
@@ -155,13 +182,13 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section data-tour={tourId} className={`${surface} p-6`}>
+    <section id={id} data-tour={tourId} className={`${surface} scroll-mt-20 p-5 sm:p-6`}>
       <header className="mb-5">
-        <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-gray-900">
+        <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-gray-900">
           {icon}
           {title}
         </h2>
-        {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
+        {description && <p className="mt-1 text-sm leading-5 text-gray-500">{description}</p>}
       </header>
       <div className="space-y-4">{children}</div>
     </section>
@@ -186,28 +213,36 @@ function Field({
   );
 }
 
-function CheckRow({
+function ToggleRow({
   label,
+  description,
   checked,
   disabled,
   onChange,
+  bordered = true,
 }: {
   label: string;
+  description?: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
+  /** Off inside a group card that already draws a border. */
+  bordered?: boolean;
 }) {
   return (
-    <label className={`flex items-center gap-2.5 text-sm ${disabled ? "opacity-50" : ""}`}>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-        className={checkbox}
-      />
-      <span className="font-medium text-gray-700">{label}</span>
-    </label>
+    <div
+      className={
+        bordered
+          ? `flex items-start justify-between gap-4 rounded-xl border border-gray-200 px-4 py-3 ${transition}`
+          : "flex items-start justify-between gap-4"
+      }
+    >
+      <div className="min-w-0">
+        <p className={`text-sm font-medium ${disabled ? "text-gray-500" : "text-gray-900"}`}>{label}</p>
+        {description && <p className="mt-0.5 text-xs leading-5 text-gray-500">{description}</p>}
+      </div>
+      <Switch checked={checked} disabled={disabled} onChange={onChange} label={label} />
+    </div>
   );
 }
 
@@ -280,7 +315,7 @@ function ShortcutRecorder({
   const [recording, setRecording] = useState(false);
   const [status, setStatus] = useState<string>("");
   const [draftValue, setDraftValue] = useState("");
-  const displayValue = value.trim() || tr(locale, "shortcutDisabled");
+  const displayValue = value.trim() ? displayShortcut(value) : tr(locale, "shortcutDisabled");
 
   useEffect(() => {
     if (!recording) return;
@@ -372,7 +407,7 @@ function ShortcutRecorder({
           className={`min-w-[220px] flex-1 rounded-lg border px-3 py-2 font-mono text-xs transition duration-200 ease-out ${
             recording
               ? "border-blue-500 bg-blue-50 text-blue-700 ring-2 ring-blue-500/25"
-              : "border-gray-300 bg-white text-gray-700"
+              : "border-gray-300 bg-surface text-gray-700"
           }`}
         >
           {recording
@@ -405,11 +440,14 @@ function ShortcutRecorder({
   );
 }
 
-export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function SettingsModal({ locale, onStartTutorial, onSaved }, ref) {
+export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function SettingsModal(
+  { locale, onStartTutorial, onRerunOnboarding, onShortcutChanged, onSaved },
+  ref,
+) {
   const [cachePath, setCachePath] = useState("");
   const [selectedLocale, setSelectedLocale] = useState<Locale>(locale);
   const [shortcut, setShortcut] = useState("CommandOrControl+Shift+V");
-  const [queueStepShortcut, setQueueStepShortcut] = useState("CommandOrControl+Alt+V");
+  const [queueStepShortcut, setQueueStepShortcut] = useState("CommandOrControl+Alt+Q");
   const [quickPastePrefix, setQuickPastePrefix] = useState("CommandOrControl+Shift");
   const [stackShortcutPrefix, setStackShortcutPrefix] = useState("CommandOrControl+Alt");
   const [wordTranslateShortcut, setWordTranslateShortcut] = useState("Alt+C");
@@ -446,6 +484,13 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
   const [ocrLanguage, setOcrLanguage] = useState("");
   const [ocrLanguages, setOcrLanguages] = useState<Array<{ tag: string; name: string }>>([]);
   const [showMemoryUsage, setShowMemoryUsage] = useState(false);
+  const [recordingEnabled, setRecordingEnabled] = useState(true);
+  /** null while the registry read is in flight. */
+  const [windowsHistoryEnabled, setWindowsHistoryEnabled] = useState<boolean | null>(null);
+  const [winVBusy, setWinVBusy] = useState(false);
+  const [winVMessage, setWinVMessage] = useState("");
+  const [winVRestartOpen, setWinVRestartOpen] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [lanSyncEnabled, setLanSyncEnabled] = useState(false);
   const [lanSyncPairingCode, setLanSyncPairingCode] = useState("");
   const [lanSyncPort, setLanSyncPort] = useState(0);
@@ -478,7 +523,7 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
     [shortcut],
   );
   const normalizedQueueStepShortcut = useMemo(
-    () => normalizeShortcutValue(queueStepShortcut, "CommandOrControl+Alt+V"),
+    () => normalizeShortcutValue(queueStepShortcut, "CommandOrControl+Alt+Q"),
     [queueStepShortcut],
   );
   const normalizedQuickPastePrefix = useMemo(
@@ -530,7 +575,7 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
           canonicalizeShortcut(nextShortcutRaw) === "Super+Shift+V"
             ? "CommandOrControl+Shift+V"
             : nextShortcutRaw;
-        const nextQueueStepShortcut = normalizeShortcutValue(cfg.queueStepShortcut, "CommandOrControl+Alt+V");
+        const nextQueueStepShortcut = normalizeShortcutValue(cfg.queueStepShortcut, "CommandOrControl+Alt+Q");
         const nextQuickPastePrefix = migrateQuickPastePrefix(
           normalizeShortcutValue(cfg.quickPastePrefix, "CommandOrControl+Shift"),
         );
@@ -592,6 +637,7 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
         setOcrAuto(cfg.ocrAuto !== false);
         setOcrLanguage(cfg.ocrLanguage || "");
         setShowMemoryUsage(Boolean(cfg.showMemoryUsage));
+        setRecordingEnabled(cfg.recordingEnabled !== false);
         setLanSyncEnabled(Boolean(cfg.lanSyncEnabled));
         setLanSyncPairingCode(cfg.lanSyncPairingCode || "");
         setLanSyncPort(typeof cfg.lanSyncPort === "number" ? cfg.lanSyncPort : 0);
@@ -615,6 +661,92 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
         setPrivacyMessage(tr(selectedLocale, "privacyLoadFailed") + String(err));
       });
   }, []);
+
+  useEffect(() => {
+    // The tray can flip recording while this form is open; follow the event so
+    // saving the form does not silently write a stale value back.
+    let unlisten: (() => void) | undefined;
+    void listen<boolean>("eacptrans://recording-state", ({ payload }) => {
+      if (typeof payload === "boolean") setRecordingEnabled(payload);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(console.error);
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    void api
+      .getWindowsClipboardHistory()
+      .then((enabled) => setWindowsHistoryEnabled(enabled))
+      .catch(() => setWindowsHistoryEnabled(null));
+  }, []);
+
+  const handleToggleWinHistory = (enabled: boolean) => {
+    const previous = windowsHistoryEnabled;
+    setWindowsHistoryEnabled(enabled);
+    setWinVMessage("");
+    void api.setWindowsClipboardHistory(enabled).catch((err) => {
+      setWindowsHistoryEnabled(previous);
+      setWinVMessage(String(err));
+    });
+  };
+
+  /**
+   * Claims Win+V for the launcher. Explorer keeps the shortcut until a reboot
+   * reads `DisabledHotkeys`, so when it is still owned this writes the registry
+   * value and offers the restart; the keyboard hook covers the meantime.
+   */
+  const applyWinVShortcut = async () => {
+    if (winVBusy) return;
+    setWinVBusy(true);
+    setWinVMessage("");
+    const previousShortcut = shortcut.trim() || "CommandOrControl+Shift+V";
+    try {
+      await api.setConfig({ shortcut: "Super+V" });
+      const report = await api.refreshGlobalShortcuts();
+      if (report.failed.length > 0) throw new Error("registration refused");
+    } catch {
+      await api.setConfig({ shortcut: previousShortcut }).catch(() => {});
+      await api.refreshGlobalShortcuts().catch(() => {});
+      onShortcutChanged?.(previousShortcut);
+      setWinVMessage(tr(selectedLocale, "winShortcutUnavailable"));
+      setWinVBusy(false);
+      return;
+    }
+    setShortcut("Super+V");
+    onShortcutChanged?.("Super+V");
+    const status = await api.superVStatus().catch(() => null);
+    if (status && !status.available) {
+      try {
+        await api.disableSuperVHotkey();
+        setWinVMessage(tr(selectedLocale, "winVRestartPending"));
+        setWinVRestartOpen(true);
+      } catch (err) {
+        setWinVMessage(String(err));
+      }
+    } else {
+      setWinVMessage(tr(selectedLocale, "winShortcutApplied"));
+    }
+    setWinVBusy(false);
+  };
+
+  const requestSave = async () => {
+    if (saveState === "saving") return;
+    setSaveState("saving");
+    try {
+      await handleSave();
+      setSaveState("saved");
+    } catch (err) {
+      console.error("Settings save failed:", err);
+      setSaveState("error");
+    } finally {
+      window.setTimeout(() => setSaveState("idle"), 1800);
+    }
+  };
 
   useEffect(() => {
     void api
@@ -671,6 +803,7 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
         ocrAuto,
         ocrLanguage: ocrLanguage.trim(),
         showMemoryUsage,
+        recordingEnabled,
         lanSyncEnabled,
         lanSyncPairingCode: lanSyncPairingCode.trim(),
         lanSyncPort,
@@ -717,6 +850,7 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
         apiTranslateTargetLang,
         ocrEnabled,
         showMemoryUsage,
+        recordingEnabled,
         locale: selectedLocale,
       });
       setWebdavPassword("");
@@ -850,491 +984,627 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
 
   useImperativeHandle(ref, () => ({ save: handleSave }));
 
+  const navItems = [
+    { id: "settings-general", icon: Settings2, label: tr(selectedLocale, "settingsGeneral") },
+    { id: "settings-shortcuts", icon: Keyboard, label: tr(selectedLocale, "globalShortcuts") },
+    { id: "settings-item-keys", icon: MousePointerClick, label: tr(selectedLocale, "selectedItemKeys") },
+    { id: "settings-translation", icon: Languages, label: tr(selectedLocale, "translation") },
+    { id: "settings-ocr", icon: ScanText, label: tr(selectedLocale, "ocrSettings") },
+    { id: "settings-webdav", icon: Cloud, label: "WebDAV" },
+    { id: "settings-lan", icon: Wifi, label: tr(selectedLocale, "lanSync") },
+    { id: "settings-api", icon: Globe, label: tr(selectedLocale, "apiTranslation") },
+    { id: "settings-privacy", icon: Shield, label: tr(selectedLocale, "privacy") },
+  ];
+  const saveStateLabel =
+    saveState === "saved"
+      ? tr(selectedLocale, "settingsSaved")
+      : saveState === "error"
+        ? tr(selectedLocale, "settingsSaveFailed")
+        : null;
+
   return (
-    <div className="eacp-animate-fade grid gap-6 pb-2 lg:grid-cols-2">
-      <Section
-        title={tr(selectedLocale, "settingsGeneral")}
-        description={tr(selectedLocale, "settingsGeneralDesc")}
-        tourId="settings-general"
-      >
-        <Field label={tr(selectedLocale, "language")}>
-          <select
-            value={selectedLocale}
-            onChange={(event) => setSelectedLocale(normalizeLocale(event.target.value))}
-            className={select}
-          >
-            {LOCALE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <Field
-          label={tr(selectedLocale, "dataPath")}
-          hint={effectiveDir ? `${tr(selectedLocale, "currentPath")}: ${effectiveDir}` : undefined}
-        >
-          <InputWithAction
-            value={cachePath}
-            onChange={setCachePath}
-            placeholder={tr(selectedLocale, "dataPathPlaceholder")}
-            action={
-              <button
-                type="button"
-                className={`h-9 w-9 ${iconButton}`}
-                onClick={async () => {
-                  const selected = await open({ directory: true, multiple: false });
-                  if (selected && typeof selected === "string") setCachePath(selected);
-                }}
-                title={tr(selectedLocale, "chooseFolder")}
-                aria-label={tr(selectedLocale, "chooseFolder")}
-              >
-                <Folder className="h-4 w-4" aria-hidden />
-              </button>
-            }
-          />
-        </Field>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={tr(selectedLocale, "pageSize")}>
-            <input
-              type="number"
-              min="10"
-              max="500"
-              value={pageSize}
-              onChange={(event) => setPageSize(parseInt(event.target.value, 10) || 50)}
-              className={input}
-            />
-          </Field>
-
-          <Field label={tr(selectedLocale, "historyLimit")}>
-            <input
-              type="number"
-              min="100"
-              max="20000"
-              step="100"
-              value={historyLimit}
-              onChange={(event) => setHistoryLimit(parseInt(event.target.value, 10) || 5000)}
-              className={input}
-            />
-          </Field>
+    <div className="eacp-animate-fade lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6">
+      <nav className="hidden lg:block" aria-label={tr(selectedLocale, "settings")}>
+        <div className="sticky top-0 space-y-0.5">
+          {navItems.map(({ id, icon: Icon, label }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() =>
+                document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-gray-600 ${transition} ${focusRing} hover:bg-gray-100 hover:text-gray-900`}
+            >
+              <Icon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+              <span className="truncate">{label}</span>
+            </button>
+          ))}
         </div>
+      </nav>
 
-        <CheckRow
-          label={tr(selectedLocale, "showMemoryUsage")}
-          checked={showMemoryUsage}
-          onChange={setShowMemoryUsage}
-        />
-        <p className="text-xs text-gray-500">{tr(selectedLocale, "showMemoryUsageDesc")}</p>
-
-        <div className={`flex items-center justify-between gap-4 p-3 ${inset}`}>
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-900">
-              {tr(selectedLocale, "tutorialReplay")}
-            </p>
-            <p className="mt-0.5 text-xs text-gray-500">
-              {tr(selectedLocale, "tutorialReplayDesc")}
-            </p>
+      <div className="min-w-0 space-y-5">
+        <div className="sticky top-0 z-20 -mx-1 flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-surface/95 px-4 py-2.5 shadow-sm backdrop-blur">
+          <p className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+            <Settings2 className="h-4 w-4 text-blue-600" aria-hidden />
+            {tr(selectedLocale, "settings")}
+          </p>
+          <div className="flex items-center gap-3">
+            {saveStateLabel && (
+              <span
+                className={`text-xs font-medium ${saveState === "error" ? "text-red-600" : "text-green-700"}`}
+              >
+                {saveStateLabel}
+              </span>
+            )}
+            <button
+              type="button"
+              className={buttonPrimary}
+              onClick={() => void requestSave()}
+              disabled={saveState === "saving"}
+            >
+              {saveState === "saving" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <Check className="h-4 w-4" aria-hidden />
+              )}
+              {tr(selectedLocale, "saveSettings")}
+            </button>
           </div>
-          <button type="button" className={`shrink-0 ${buttonSecondary}`} onClick={onStartTutorial}>
-            <Compass className="h-4 w-4" aria-hidden />
-            {tr(selectedLocale, "tutorialReplayAction")}
-          </button>
         </div>
-      </Section>
 
-      <Section
-        title={tr(selectedLocale, "globalShortcuts")}
-        description={tr(selectedLocale, "globalShortcutsDesc")}
-      >
-        <ShortcutRecorder
-          label={tr(selectedLocale, "globalShortcut")}
-          value={shortcut}
-          defaultValue="CommandOrControl+Shift+V"
-          onChange={setShortcut}
-          checkAvailability={api.probeShortcutAvailable}
-          help={tr(selectedLocale, "globalShortcutHelp")}
-          locale={selectedLocale}
-        />
+        <Section
+          id="settings-general"
+          title={tr(selectedLocale, "settingsGeneral")}
+          description={tr(selectedLocale, "settingsGeneralDesc")}
+          icon={<Settings2 className="h-4 w-4 text-blue-600" aria-hidden />}
+          tourId="settings-general"
+        >
+          <Field label={tr(selectedLocale, "language")}>
+            <select
+              value={selectedLocale}
+              onChange={(event) => setSelectedLocale(normalizeLocale(event.target.value))}
+              className={select}
+            >
+              {LOCALE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </Field>
 
-        <ShortcutRecorder
-          label={tr(selectedLocale, "queueStepShortcut")}
-          value={queueStepShortcut}
-          defaultValue="CommandOrControl+Alt+V"
-          onChange={setQueueStepShortcut}
-          checkAvailability={api.probeShortcutAvailable}
-          help={tr(selectedLocale, "queueStepShortcutHelp")}
-          locale={selectedLocale}
-        />
-
-        <ShortcutRecorder
-          label={tr(selectedLocale, "quickPastePrefix")}
-          value={quickPastePrefix}
-          defaultValue="CommandOrControl+Shift"
-          onChange={setQuickPastePrefix}
-          help={tr(selectedLocale, "quickPastePrefixHelp")}
-          locale={selectedLocale}
-          allowModifierOnly
-        />
-
-        <ShortcutRecorder
-          label={tr(selectedLocale, "stackShortcutPrefix")}
-          value={stackShortcutPrefix}
-          defaultValue="CommandOrControl+Alt"
-          onChange={setStackShortcutPrefix}
-          help={tr(selectedLocale, "stackShortcutPrefixHelp")}
-          locale={selectedLocale}
-          allowModifierOnly
-        />
-
-        <ShortcutRecorder
-          label={tr(selectedLocale, "wordTranslateShortcut")}
-          value={wordTranslateShortcut}
-          defaultValue="Alt+C"
-          onChange={setWordTranslateShortcut}
-          checkAvailability={api.probeShortcutAvailable}
-          help={tr(selectedLocale, "wordTranslateShortcutHelp")}
-          locale={selectedLocale}
-        />
-
-        {quickPastePrefixWarning && <Message tone="warning">{quickPastePrefixWarning}</Message>}
-      </Section>
-
-      <Section
-        title={tr(selectedLocale, "selectedItemKeys")}
-        description={tr(selectedLocale, "selectedItemKeysDesc")}
-      >
-        <ShortcutRecorder
-          label={tr(selectedLocale, "selectedItemTag")}
-          value={itemTagShortcut}
-          defaultValue="T"
-          onChange={setItemTagShortcut}
-          help={tr(selectedLocale, "selectedItemTagHelp")}
-          locale={selectedLocale}
-          allowBareKey
-        />
-
-        <ShortcutRecorder
-          label={tr(selectedLocale, "selectedItemPrivate")}
-          value={itemPrivateShortcut}
-          defaultValue="M"
-          onChange={setItemPrivateShortcut}
-          help={tr(selectedLocale, "selectedItemPrivateHelp")}
-          locale={selectedLocale}
-          allowBareKey
-        />
-
-        <ShortcutRecorder
-          label={tr(selectedLocale, "selectedItemPin")}
-          value={itemPinShortcut}
-          defaultValue="P"
-          onChange={setItemPinShortcut}
-          help={tr(selectedLocale, "selectedItemPinHelp")}
-          locale={selectedLocale}
-          allowBareKey
-        />
-
-        <ShortcutRecorder
-          label={tr(selectedLocale, "selectedItemDelete")}
-          value={itemDeleteShortcut}
-          defaultValue="Delete"
-          onChange={setItemDeleteShortcut}
-          help={tr(selectedLocale, "selectedItemDeleteHelp")}
-          locale={selectedLocale}
-          allowBareKey
-        />
-
-        <ShortcutRecorder
-          label={tr(selectedLocale, "ocrShortcut")}
-          value={itemOcrShortcut}
-          defaultValue="O"
-          onChange={setItemOcrShortcut}
-          help={tr(selectedLocale, "ocrShortcutHelp")}
-          locale={selectedLocale}
-          allowBareKey
-        />
-
-        <ShortcutRecorder
-          label={tr(selectedLocale, "zoomShortcut")}
-          value={itemZoomShortcut}
-          defaultValue="Z"
-          onChange={setItemZoomShortcut}
-          help={tr(selectedLocale, "zoomShortcutHelp")}
-          locale={selectedLocale}
-          allowBareKey
-        />
-      </Section>
-
-      <Section
-        title={tr(selectedLocale, "translation")}
-        description={tr(selectedLocale, "translationDesc")}
-      >
-        <Field label={tr(selectedLocale, "ecdictPath")} hint={tr(selectedLocale, "ecdictPathHelp")}>
-          <InputWithAction
-            value={ecdictPath}
-            onChange={setEcdictPath}
-            placeholder={tr(selectedLocale, "ecdictPathPlaceholder")}
-            action={
-              <button
-                type="button"
-                className={`h-9 w-9 ${iconButton}`}
-                onClick={async () => {
-                  const selected = await open({ directory: false, multiple: false });
-                  if (selected && typeof selected === "string") setEcdictPath(selected);
-                }}
-                title={tr(selectedLocale, "chooseEcdictFile")}
-                aria-label={tr(selectedLocale, "chooseEcdictFile")}
-              >
-                <Folder className="h-4 w-4" aria-hidden />
-              </button>
-            }
-          />
-        </Field>
-      </Section>
-
-      <Section
-        title="WebDAV"
-        description={tr(selectedLocale, "webdavDesc")}
-        icon={<Cloud className="h-5 w-5 text-blue-600" aria-hidden />}
-      >
-        <CheckRow
-          label={tr(selectedLocale, "enableWebdav")}
-          checked={webdavSyncEnabled}
-          onChange={setWebdavSyncEnabled}
-        />
-
-        <Field label={tr(selectedLocale, "webdavUrl")}>
-          <input
-            type="text"
-            value={webdavUrl}
-            onChange={(event) => setWebdavUrl(event.target.value)}
-            placeholder={tr(selectedLocale, "webdavUrlPlaceholder")}
-            className={input}
-          />
-        </Field>
-
-        <Field label={tr(selectedLocale, "username")}>
-          <input
-            type="text"
-            value={webdavUsername}
-            onChange={(event) => setWebdavUsername(event.target.value)}
-            className={input}
-          />
-        </Field>
-
-        <Field label={tr(selectedLocale, "password")}>
-          <input
-            type="password"
-            value={webdavPassword}
-            onChange={(event) => setWebdavPassword(event.target.value)}
-            placeholder={tr(selectedLocale, "webdavPasswordPlaceholder")}
-            className={input}
-          />
-        </Field>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className={buttonSecondary}
-            onClick={() => void handleVerifyWebdav()}
-            disabled={webdavBusy || !webdavUrl.trim() || !webdavUsername.trim()}
+          <Field
+            label={tr(selectedLocale, "dataPath")}
+            hint={effectiveDir ? `${tr(selectedLocale, "currentPath")}: ${effectiveDir}` : undefined}
           >
-            {webdavBusy ? tr(selectedLocale, "checking") : tr(selectedLocale, "verifyWebdav")}
-          </button>
+            <InputWithAction
+              value={cachePath}
+              onChange={setCachePath}
+              placeholder={tr(selectedLocale, "dataPathPlaceholder")}
+              action={
+                <button
+                  type="button"
+                  className={`h-9 w-9 ${iconButton}`}
+                  onClick={async () => {
+                    const selected = await open({ directory: true, multiple: false });
+                    if (selected && typeof selected === "string") setCachePath(selected);
+                  }}
+                  title={tr(selectedLocale, "chooseFolder")}
+                  aria-label={tr(selectedLocale, "chooseFolder")}
+                >
+                  <Folder className="h-4 w-4" aria-hidden />
+                </button>
+              }
+            />
+          </Field>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={tr(selectedLocale, "pageSize")}>
+              <input
+                type="number"
+                min="10"
+                max="500"
+                value={pageSize}
+                onChange={(event) => setPageSize(parseInt(event.target.value, 10) || 50)}
+                className={input}
+              />
+            </Field>
+
+            <Field label={tr(selectedLocale, "historyLimit")}>
+              <input
+                type="number"
+                min="100"
+                max="20000"
+                step="100"
+                value={historyLimit}
+                onChange={(event) => setHistoryLimit(parseInt(event.target.value, 10) || 5000)}
+                className={input}
+              />
+            </Field>
+          </div>
+
+          <ToggleRow
+            label={tr(selectedLocale, "showMemoryUsage")}
+            description={tr(selectedLocale, "showMemoryUsageDesc")}
+            checked={showMemoryUsage}
+            onChange={setShowMemoryUsage}
+          />
+
+          <ToggleRow
+            label={tr(selectedLocale, "recording")}
+            description={tr(selectedLocale, "recordingDesc")}
+            checked={recordingEnabled}
+            onChange={setRecordingEnabled}
+          />
+
+          <div className="rounded-xl border border-gray-200 p-4">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
+              {tr(selectedLocale, "windowsIntegration")}
+            </p>
+            <div className="space-y-3">
+              <ToggleRow
+                bordered={false}
+                label={tr(selectedLocale, "winHistoryLabel")}
+                description={tr(selectedLocale, "winHistoryDesc")}
+                checked={windowsHistoryEnabled !== false}
+                disabled={windowsHistoryEnabled === null}
+                onChange={handleToggleWinHistory}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900">
+                    {tr(selectedLocale, "winShortcutLabel")}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-5 text-gray-500">
+                    {tr(selectedLocale, "winShortcutDesc")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={`shrink-0 ${buttonSecondary}`}
+                  onClick={() => void applyWinVShortcut()}
+                  disabled={winVBusy}
+                >
+                  {winVBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+                  {tr(selectedLocale, "winShortcutApply")}
+                </button>
+              </div>
+              {winVMessage && <Message>{winVMessage}</Message>}
+            </div>
+          </div>
+
+          <div className={`flex items-center justify-between gap-4 p-3 ${inset}`}>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-900">
+                {tr(selectedLocale, "tutorialReplay")}
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {tr(selectedLocale, "tutorialReplayDesc")}
+              </p>
+            </div>
+            <button type="button" className={`shrink-0 ${buttonSecondary}`} onClick={onStartTutorial}>
+              <Compass className="h-4 w-4" aria-hidden />
+              {tr(selectedLocale, "tutorialReplayAction")}
+            </button>
+          </div>
+
+          <div className={`flex items-center justify-between gap-4 p-3 ${inset}`}>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-900">
+                {tr(selectedLocale, "rerunOnboarding")}
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {tr(selectedLocale, "rerunOnboardingDesc")}
+              </p>
+            </div>
+            <button type="button" className={`shrink-0 ${buttonSecondary}`} onClick={onRerunOnboarding}>
+              {tr(selectedLocale, "rerunOnboardingAction")}
+            </button>
+          </div>
+        </Section>
+
+        <Section
+          id="settings-shortcuts"
+          title={tr(selectedLocale, "globalShortcuts")}
+          description={tr(selectedLocale, "globalShortcutsDesc")}
+          icon={<Keyboard className="h-4 w-4 text-blue-600" aria-hidden />}
+        >
+          <ShortcutRecorder
+            label={tr(selectedLocale, "globalShortcut")}
+            value={shortcut}
+            defaultValue="CommandOrControl+Shift+V"
+            onChange={setShortcut}
+            checkAvailability={api.probeShortcutAvailable}
+            help={tr(selectedLocale, "globalShortcutHelp")}
+            locale={selectedLocale}
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "queueStepShortcut")}
+            value={queueStepShortcut}
+            defaultValue="CommandOrControl+Alt+Q"
+            onChange={setQueueStepShortcut}
+            checkAvailability={api.probeShortcutAvailable}
+            help={tr(selectedLocale, "queueStepShortcutHelp")}
+            locale={selectedLocale}
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "quickPastePrefix")}
+            value={quickPastePrefix}
+            defaultValue="CommandOrControl+Shift"
+            onChange={setQuickPastePrefix}
+            help={tr(selectedLocale, "quickPastePrefixHelp")}
+            locale={selectedLocale}
+            allowModifierOnly
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "stackShortcutPrefix")}
+            value={stackShortcutPrefix}
+            defaultValue="CommandOrControl+Alt"
+            onChange={setStackShortcutPrefix}
+            help={tr(selectedLocale, "stackShortcutPrefixHelp")}
+            locale={selectedLocale}
+            allowModifierOnly
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "wordTranslateShortcut")}
+            value={wordTranslateShortcut}
+            defaultValue="Alt+C"
+            onChange={setWordTranslateShortcut}
+            checkAvailability={api.probeShortcutAvailable}
+            help={tr(selectedLocale, "wordTranslateShortcutHelp")}
+            locale={selectedLocale}
+          />
+
+          {quickPastePrefixWarning && <Message tone="warning">{quickPastePrefixWarning}</Message>}
+        </Section>
+
+        <Section
+          id="settings-item-keys"
+          title={tr(selectedLocale, "selectedItemKeys")}
+          description={tr(selectedLocale, "selectedItemKeysDesc")}
+          icon={<MousePointerClick className="h-4 w-4 text-blue-600" aria-hidden />}
+        >
+          <ShortcutRecorder
+            label={tr(selectedLocale, "selectedItemTag")}
+            value={itemTagShortcut}
+            defaultValue="T"
+            onChange={setItemTagShortcut}
+            help={tr(selectedLocale, "selectedItemTagHelp")}
+            locale={selectedLocale}
+            allowBareKey
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "selectedItemPrivate")}
+            value={itemPrivateShortcut}
+            defaultValue="M"
+            onChange={setItemPrivateShortcut}
+            help={tr(selectedLocale, "selectedItemPrivateHelp")}
+            locale={selectedLocale}
+            allowBareKey
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "selectedItemPin")}
+            value={itemPinShortcut}
+            defaultValue="P"
+            onChange={setItemPinShortcut}
+            help={tr(selectedLocale, "selectedItemPinHelp")}
+            locale={selectedLocale}
+            allowBareKey
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "selectedItemDelete")}
+            value={itemDeleteShortcut}
+            defaultValue="Delete"
+            onChange={setItemDeleteShortcut}
+            help={tr(selectedLocale, "selectedItemDeleteHelp")}
+            locale={selectedLocale}
+            allowBareKey
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "ocrShortcut")}
+            value={itemOcrShortcut}
+            defaultValue="O"
+            onChange={setItemOcrShortcut}
+            help={tr(selectedLocale, "ocrShortcutHelp")}
+            locale={selectedLocale}
+            allowBareKey
+          />
+
+          <ShortcutRecorder
+            label={tr(selectedLocale, "zoomShortcut")}
+            value={itemZoomShortcut}
+            defaultValue="Z"
+            onChange={setItemZoomShortcut}
+            help={tr(selectedLocale, "zoomShortcutHelp")}
+            locale={selectedLocale}
+            allowBareKey
+          />
+        </Section>
+
+        <Section
+          id="settings-translation"
+          title={tr(selectedLocale, "translation")}
+          description={tr(selectedLocale, "translationDesc")}
+          icon={<Languages className="h-4 w-4 text-blue-600" aria-hidden />}
+        >
+          <Field label={tr(selectedLocale, "ecdictPath")} hint={tr(selectedLocale, "ecdictPathHelp")}>
+            <InputWithAction
+              value={ecdictPath}
+              onChange={setEcdictPath}
+              placeholder={tr(selectedLocale, "ecdictPathPlaceholder")}
+              action={
+                <button
+                  type="button"
+                  className={`h-9 w-9 ${iconButton}`}
+                  onClick={async () => {
+                    const selected = await open({ directory: false, multiple: false });
+                    if (selected && typeof selected === "string") setEcdictPath(selected);
+                  }}
+                  title={tr(selectedLocale, "chooseEcdictFile")}
+                  aria-label={tr(selectedLocale, "chooseEcdictFile")}
+                >
+                  <Folder className="h-4 w-4" aria-hidden />
+                </button>
+              }
+            />
+          </Field>
+        </Section>
+
+        <Section
+          id="settings-ocr"
+          title={tr(selectedLocale, "ocrSettings")}
+          description={tr(selectedLocale, "ocrSettingsDesc")}
+          icon={<ScanText className="h-4 w-4 text-blue-600" aria-hidden />}
+        >
+          <ToggleRow
+            label={tr(selectedLocale, "ocrEnable")}
+            checked={ocrEnabled}
+            onChange={setOcrEnabled}
+          />
+
+          <ToggleRow
+            label={tr(selectedLocale, "ocrAuto")}
+            description={tr(selectedLocale, "ocrAutoDesc")}
+            checked={ocrAuto}
+            disabled={!ocrEnabled}
+            onChange={setOcrAuto}
+          />
+
+          <Field
+            label={tr(selectedLocale, "ocrLanguage")}
+            hint={
+              ocrLanguages.length === 0
+                ? tr(selectedLocale, "ocrNoLanguagePack")
+                : `${tr(selectedLocale, "ocrInstalledLanguages")}: ${ocrLanguages
+                    .map((entry) => entry.tag)
+                    .join(", ")}`
+            }
+          >
+            <select
+              value={ocrLanguage}
+              disabled={!ocrEnabled}
+              onChange={(event) => setOcrLanguage(event.target.value)}
+              className={select}
+            >
+              <option value="">{tr(selectedLocale, "ocrLanguageAuto")}</option>
+              {ocrLanguages.map((entry) => (
+                <option key={entry.tag} value={entry.tag}>
+                  {entry.name} ({entry.tag})
+                </option>
+              ))}
+            </select>
+          </Field>
+        </Section>
+
+        <Section
+          id="settings-webdav"
+          title="WebDAV"
+          description={tr(selectedLocale, "webdavDesc")}
+          icon={<Cloud className="h-4 w-4 text-blue-600" aria-hidden />}
+        >
+          <ToggleRow
+            label={tr(selectedLocale, "enableWebdav")}
+            checked={webdavSyncEnabled}
+            onChange={setWebdavSyncEnabled}
+          />
+
+          <Field label={tr(selectedLocale, "webdavUrl")}>
+            <input
+              type="text"
+              value={webdavUrl}
+              onChange={(event) => setWebdavUrl(event.target.value)}
+              placeholder={tr(selectedLocale, "webdavUrlPlaceholder")}
+              className={input}
+            />
+          </Field>
+
+          <Field label={tr(selectedLocale, "username")}>
+            <input
+              type="text"
+              value={webdavUsername}
+              onChange={(event) => setWebdavUsername(event.target.value)}
+              className={input}
+            />
+          </Field>
+
+          <Field label={tr(selectedLocale, "password")}>
+            <input
+              type="password"
+              value={webdavPassword}
+              onChange={(event) => setWebdavPassword(event.target.value)}
+              placeholder={tr(selectedLocale, "webdavPasswordPlaceholder")}
+              className={input}
+            />
+          </Field>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className={buttonSecondary}
+              onClick={() => void handleVerifyWebdav()}
+              disabled={webdavBusy || !webdavUrl.trim() || !webdavUsername.trim()}
+            >
+              {webdavBusy ? tr(selectedLocale, "checking") : tr(selectedLocale, "verifyWebdav")}
+            </button>
+            <button
+              type="button"
+              className={buttonPrimary}
+              onClick={() => void handleSyncNow()}
+              disabled={webdavBusy || !webdavSyncEnabled || !webdavUrl.trim() || !webdavUsername.trim()}
+            >
+              {webdavBusy && <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+              {webdavBusy ? tr(selectedLocale, "syncing") : tr(selectedLocale, "syncNow")}
+            </button>
+          </div>
+
+          {webdavMessage && <Message>{webdavMessage}</Message>}
+        </Section>
+
+        <Section
+          id="settings-lan"
+          title={tr(selectedLocale, "lanSync")}
+          description={tr(selectedLocale, "lanSyncDesc")}
+          icon={<Wifi className="h-4 w-4 text-blue-600" aria-hidden />}
+        >
+          <ToggleRow
+            label={tr(selectedLocale, "enableLanSync")}
+            checked={lanSyncEnabled}
+            onChange={setLanSyncEnabled}
+          />
+
+          <Field label={tr(selectedLocale, "lanSyncPairingCode")} hint={tr(selectedLocale, "lanSyncPairingCodeHelp")}>
+            <InputWithAction
+              value={lanSyncPairingCode}
+              onChange={setLanSyncPairingCode}
+              placeholder="AB12CD"
+              action={
+                <button
+                  type="button"
+                  className={buttonSecondary}
+                  onClick={() => void handleGenerateLanPairingCode()}
+                >
+                  {tr(selectedLocale, "lanSyncGenerateCode")}
+                </button>
+              }
+            />
+          </Field>
+
+          <Field label={tr(selectedLocale, "lanSyncPort")}>
+            <input
+              type="number"
+              min="0"
+              max="65535"
+              value={lanSyncPort}
+              onChange={(event) => setLanSyncPort(parseInt(event.target.value, 10) || 0)}
+              placeholder={tr(selectedLocale, "lanSyncPortPlaceholder")}
+              className={input}
+            />
+          </Field>
+
           <button
             type="button"
             className={buttonPrimary}
-            onClick={() => void handleSyncNow()}
-            disabled={webdavBusy || !webdavSyncEnabled || !webdavUrl.trim() || !webdavUsername.trim()}
+            onClick={() => void handleLanSyncNow()}
+            disabled={lanSyncBusy}
           >
-            {webdavBusy && <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden />}
-            {webdavBusy ? tr(selectedLocale, "syncing") : tr(selectedLocale, "syncNow")}
+            {lanSyncBusy && <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+            {lanSyncBusy ? tr(selectedLocale, "lanSyncSyncing") : tr(selectedLocale, "lanSyncSyncNow")}
           </button>
-        </div>
 
-        {webdavMessage && <Message>{webdavMessage}</Message>}
-      </Section>
-
-      <Section
-        title={tr(selectedLocale, "apiTranslation")}
-        description={tr(selectedLocale, "apiTranslationDesc")}
-      >
-        <CheckRow
-          label={tr(selectedLocale, "enableApiTranslation")}
-          checked={apiTranslateEnabled}
-          onChange={setApiTranslateEnabled}
-        />
-
-        <Field label={tr(selectedLocale, "apiBaseUrl")}>
-          <input
-            type="text"
-            value={apiTranslateBaseUrl}
-            onChange={(event) => setApiTranslateBaseUrl(event.target.value)}
-            placeholder="https://api.openai.com/v1"
-            className={input}
-          />
-        </Field>
-
-        <Field label={tr(selectedLocale, "apiKey")}>
-          <input
-            type="password"
-            value={apiTranslateKey}
-            onChange={(event) => setApiTranslateKey(event.target.value)}
-            placeholder={tr(selectedLocale, "apiKeyPlaceholder")}
-            className={input}
-          />
-        </Field>
-
-        <Field label={tr(selectedLocale, "apiModel")}>
-          <input
-            type="text"
-            value={apiTranslateModel}
-            onChange={(event) => setApiTranslateModel(event.target.value)}
-            placeholder="gpt-4o-mini"
-            className={input}
-          />
-        </Field>
-
-        <Field label={tr(selectedLocale, "apiTargetLang")}>
-          <input
-            type="text"
-            value={apiTranslateTargetLang}
-            onChange={(event) => setApiTranslateTargetLang(event.target.value)}
-            placeholder={tr(selectedLocale, "apiTargetLangPlaceholder")}
-            className={input}
-          />
-        </Field>
-      </Section>
-
-      <Section
-        title={tr(selectedLocale, "ocrSettings")}
-        description={tr(selectedLocale, "ocrSettingsDesc")}
-        icon={<ScanText className="h-5 w-5 text-blue-600" aria-hidden />}
-      >
-        <CheckRow
-          label={tr(selectedLocale, "ocrEnable")}
-          checked={ocrEnabled}
-          onChange={setOcrEnabled}
-        />
-
-        <CheckRow
-          label={tr(selectedLocale, "ocrAuto")}
-          checked={ocrAuto}
-          disabled={!ocrEnabled}
-          onChange={setOcrAuto}
-        />
-        <p className="text-xs text-gray-500">{tr(selectedLocale, "ocrAutoDesc")}</p>
-
-        <Field
-          label={tr(selectedLocale, "ocrLanguage")}
-          hint={
-            ocrLanguages.length === 0
-              ? tr(selectedLocale, "ocrNoLanguagePack")
-              : `${tr(selectedLocale, "ocrInstalledLanguages")}: ${ocrLanguages
-                  .map((entry) => entry.tag)
-                  .join(", ")}`
-          }
-        >
-          <select
-            value={ocrLanguage}
-            disabled={!ocrEnabled}
-            onChange={(event) => setOcrLanguage(event.target.value)}
-            className={select}
-          >
-            <option value="">{tr(selectedLocale, "ocrLanguageAuto")}</option>
-            {ocrLanguages.map((entry) => (
-              <option key={entry.tag} value={entry.tag}>
-                {entry.name} ({entry.tag})
-              </option>
-            ))}
-          </select>
-        </Field>
-      </Section>
-
-      <Section
-        title={tr(selectedLocale, "lanSync")}
-        description={tr(selectedLocale, "lanSyncDesc")}
-        icon={<Wifi className="h-5 w-5 text-blue-600" aria-hidden />}
-      >
-        <CheckRow
-          label={tr(selectedLocale, "enableLanSync")}
-          checked={lanSyncEnabled}
-          onChange={setLanSyncEnabled}
-        />
-
-        <Field label={tr(selectedLocale, "lanSyncPairingCode")} hint={tr(selectedLocale, "lanSyncPairingCodeHelp")}>
-          <InputWithAction
-            value={lanSyncPairingCode}
-            onChange={setLanSyncPairingCode}
-            placeholder="AB12CD"
-            action={
-              <button
-                type="button"
-                className={buttonSecondary}
-                onClick={() => void handleGenerateLanPairingCode()}
-              >
-                {tr(selectedLocale, "lanSyncGenerateCode")}
-              </button>
-            }
-          />
-        </Field>
-
-        <Field label={tr(selectedLocale, "lanSyncPort")}>
-          <input
-            type="number"
-            min="0"
-            max="65535"
-            value={lanSyncPort}
-            onChange={(event) => setLanSyncPort(parseInt(event.target.value, 10) || 0)}
-            placeholder={tr(selectedLocale, "lanSyncPortPlaceholder")}
-            className={input}
-          />
-        </Field>
-
-        <button
-          type="button"
-          className={buttonPrimary}
-          onClick={() => void handleLanSyncNow()}
-          disabled={lanSyncBusy}
-        >
-          {lanSyncBusy && <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden />}
-          {lanSyncBusy ? tr(selectedLocale, "lanSyncSyncing") : tr(selectedLocale, "lanSyncSyncNow")}
-        </button>
-
-        {lanSyncListening && (
-          <p className="text-xs text-gray-500">
-            {tr(selectedLocale, "lanSyncListeningOn")} {lanSyncPort || "auto"}
-          </p>
-        )}
-
-        <div className={`${surface} p-4`}>
-          <p className="text-sm font-semibold text-gray-900">{tr(selectedLocale, "lanSyncPeers")}</p>
-          {lanSyncPeers.length === 0 ? (
-            <p className="mt-1 text-xs text-gray-500">{tr(selectedLocale, "lanSyncNoPeers")}</p>
-          ) : (
-            <ul className="mt-2 space-y-1">
-              {lanSyncPeers.map((peer) => (
-                <li key={`${peer.host}:${peer.port}`} className="font-mono text-xs text-gray-600">
-                  {peer.name} — {peer.addresses.join(", ")}:{peer.port}
-                </li>
-              ))}
-            </ul>
+          {lanSyncListening && (
+            <p className="text-xs text-gray-500">
+              {tr(selectedLocale, "lanSyncListeningOn")} {lanSyncPort || "auto"}
+            </p>
           )}
-        </div>
 
-        {lanSyncMessage && <Message>{lanSyncMessage}</Message>}
-      </Section>
+          <div className={`${surface} p-4`}>
+            <p className="text-sm font-semibold text-gray-900">{tr(selectedLocale, "lanSyncPeers")}</p>
+            {lanSyncPeers.length === 0 ? (
+              <p className="mt-1 text-xs text-gray-500">{tr(selectedLocale, "lanSyncNoPeers")}</p>
+            ) : (
+              <ul className="mt-2 space-y-1">
+                {lanSyncPeers.map((peer) => (
+                  <li key={`${peer.host}:${peer.port}`} className="font-mono text-xs text-gray-600">
+                    {peer.name} — {peer.addresses.join(", ")}:{peer.port}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
-      <div className="lg:col-span-2">
+          {lanSyncMessage && <Message>{lanSyncMessage}</Message>}
+        </Section>
+
         <Section
+          id="settings-api"
+          title={tr(selectedLocale, "apiTranslation")}
+          description={tr(selectedLocale, "apiTranslationDesc")}
+          icon={<Globe className="h-4 w-4 text-blue-600" aria-hidden />}
+        >
+          <ToggleRow
+            label={tr(selectedLocale, "enableApiTranslation")}
+            checked={apiTranslateEnabled}
+            onChange={setApiTranslateEnabled}
+          />
+
+          <Field label={tr(selectedLocale, "apiBaseUrl")}>
+            <input
+              type="text"
+              value={apiTranslateBaseUrl}
+              onChange={(event) => setApiTranslateBaseUrl(event.target.value)}
+              placeholder="https://api.openai.com/v1"
+              className={input}
+            />
+          </Field>
+
+          <Field label={tr(selectedLocale, "apiKey")}>
+            <input
+              type="password"
+              value={apiTranslateKey}
+              onChange={(event) => setApiTranslateKey(event.target.value)}
+              placeholder={tr(selectedLocale, "apiKeyPlaceholder")}
+              className={input}
+            />
+          </Field>
+
+          <Field label={tr(selectedLocale, "apiModel")}>
+            <input
+              type="text"
+              value={apiTranslateModel}
+              onChange={(event) => setApiTranslateModel(event.target.value)}
+              placeholder="gpt-4o-mini"
+              className={input}
+            />
+          </Field>
+
+          <Field label={tr(selectedLocale, "apiTargetLang")}>
+            <input
+              type="text"
+              value={apiTranslateTargetLang}
+              onChange={(event) => setApiTranslateTargetLang(event.target.value)}
+              placeholder={tr(selectedLocale, "apiTargetLangPlaceholder")}
+              className={input}
+            />
+          </Field>
+        </Section>
+
+        <Section
+          id="settings-privacy"
           title={tr(selectedLocale, "privacy")}
           description={`${tr(selectedLocale, "privacyStatusPassword")}: ${
             privacyStatus.passwordSet ? tr(selectedLocale, "configured") : tr(selectedLocale, "notConfigured")
           } · ${tr(selectedLocale, "privacyStatusQuestion")}: ${
             privacyStatus.securityQuestionSet ? tr(selectedLocale, "configured") : tr(selectedLocale, "notConfigured")
           } · ${tr(selectedLocale, "privacyStatusPrivateItems")}: ${privacyStatus.privateItems}`}
-          icon={<Shield className="h-5 w-5 text-blue-600" aria-hidden />}
+          icon={<Shield className="h-4 w-4 text-blue-600" aria-hidden />}
         >
           {privacyStatus.passwordSet && (
             <Field label={tr(selectedLocale, "currentPassword")}>
@@ -1388,6 +1658,13 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
           {privacyMessage && <Message>{privacyMessage}</Message>}
         </Section>
       </div>
+
+      {winVRestartOpen && (
+        <WinVRestartPrompt
+          locale={selectedLocale}
+          onClose={() => setWinVRestartOpen(false)}
+        />
+      )}
     </div>
   );
 });

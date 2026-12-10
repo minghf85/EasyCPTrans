@@ -55,7 +55,7 @@ function paddedRect(rect: TourRect | null): TourRect | null {
 
 function Backdrop({ rect, blockTarget }: { rect: TourRect | null; blockTarget: boolean }) {
   if (!rect) {
-    return <div className="pointer-events-auto absolute inset-0 bg-gray-900/60" />;
+    return <div className="pointer-events-auto absolute inset-0 bg-black/60" />;
   }
 
   const panels = [
@@ -70,7 +70,7 @@ function Backdrop({ rect, blockTarget }: { rect: TourRect | null; blockTarget: b
       {panels.map((style, index) => (
         <div
           key={index}
-          className="pointer-events-auto absolute bg-gray-900/60"
+          className="pointer-events-auto absolute bg-black/60"
           style={style}
         />
       ))}
@@ -454,7 +454,7 @@ export function TutorialOverlay({
 
         <div className="mt-3 h-1 overflow-hidden rounded-full bg-gray-100" aria-hidden>
           <div
-            className="h-full rounded-full bg-blue-600 transition-[width] duration-200 ease-out"
+            className="h-full rounded-full bg-brand transition-[width] duration-200 ease-out"
             style={{ width: `${((index + 1) / steps.length) * 100}%` }}
           />
         </div>
@@ -474,7 +474,7 @@ export function TutorialOverlay({
                 key={`${entry.combo}-${entry.labelKey}`}
                 className="flex items-center justify-between gap-3 text-xs"
               >
-                <kbd className="shrink-0 rounded-md border border-gray-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-gray-700">
+                <kbd className="shrink-0 rounded-md border border-gray-200 bg-surface px-1.5 py-0.5 font-mono text-[11px] text-gray-700">
                   {entry.combo}
                 </kbd>
                 <span className="text-right text-gray-600">{tr(locale, entry.labelKey)}</span>

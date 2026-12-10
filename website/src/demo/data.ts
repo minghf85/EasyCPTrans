@@ -508,7 +508,7 @@ export function sortDemoItems(items: HistoryItem[]): HistoryItem[] {
 export const DEMO_CONFIG = {
   cachePath: "",
   shortcut: "CommandOrControl+Shift+V",
-  queueStepShortcut: "CommandOrControl+Alt+V",
+  queueStepShortcut: "CommandOrControl+Alt+Q",
   quickPastePrefix: "CommandOrControl+Shift",
   stackShortcutPrefix: "CommandOrControl+Alt",
   wordTranslateShortcut: "Alt+C",

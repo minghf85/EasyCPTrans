@@ -1,15 +1,29 @@
 import { useMemo, useState } from "react";
-import { Link2, Mail, MapPin, Palette, Pencil, Phone, Plus, Regex, Star, Tag, Trash2 } from "lucide-react";
+import {
+  Link2,
+  Mail,
+  MapPin,
+  Palette,
+  Pencil,
+  Phone,
+  Plus,
+  Regex,
+  Search,
+  Star,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react";
 import { tr, type I18nKey, type Locale } from "../lib/i18n";
 import { getTagDisplayName } from "../lib/tagDisplay";
 import type { ManagedTag } from "../types";
 import { TagRuleDrawer } from "./TagRuleDrawer";
+import { Switch } from "./Switch";
 import {
   buttonPrimary,
-  buttonSecondary,
+  focusRing,
   input,
   surface,
-  surfaceInteractive,
   transition,
 } from "./ui";
 
@@ -114,6 +128,45 @@ interface Props {
   locale: Locale;
 }
 
+/** One compact action in a tag row. Icon-only, so the tooltip carries the label. */
+function RowAction({
+  icon: Icon,
+  label,
+  onClick,
+  disabled,
+  active,
+  danger,
+  filled,
+}: {
+  icon: typeof Link2;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  danger?: boolean;
+  filled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      onClick={onClick}
+      disabled={disabled}
+      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${transition} ${focusRing} disabled:pointer-events-none disabled:opacity-40 ${
+        active
+          ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
+          : danger
+            ? "text-gray-400 hover:bg-red-50 hover:text-red-600"
+            : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+      }`}
+    >
+      <Icon className="h-4 w-4" fill={filled ? "currentColor" : "none"} aria-hidden />
+    </button>
+  );
+}
+
 export function TagManagementPage({
   tags,
   tagCounts,
@@ -128,6 +181,7 @@ export function TagManagementPage({
   locale,
 }: Props) {
   const [draft, setDraft] = useState("");
+  const [filter, setFilter] = useState("");
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const [message, setMessage] = useState("");
@@ -163,6 +217,15 @@ export function TagManagementPage({
       ),
     [tags, tagCounts],
   );
+
+  const visibleTags = useMemo(() => {
+    const query = filter.trim().toLowerCase();
+    if (!query) return sortedTags;
+    return sortedTags.filter((tag) => {
+      const display = getTagDisplayName(tag.name, locale).toLowerCase();
+      return tag.name.toLowerCase().includes(query) || display.includes(query);
+    });
+  }, [sortedTags, filter, locale]);
 
   const handleCreate = async () => {
     const value = draft.trim();
@@ -202,19 +265,18 @@ export function TagManagementPage({
 
   return (
     <div className="eacp-animate-fade space-y-6">
-      <section className={`${surface} p-6`} data-tour="tag-manager-page">
-        <header className="mb-4">
-          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-gray-900">
-            <Tag className="h-5 w-5 text-blue-600" aria-hidden />
-            {tr(locale, "tagManagement")}
-          </h2>
-          <p className="mt-1 text-sm text-gray-500">{tr(locale, "tagIntro")}</p>
+      <section className={`${surface} p-5 sm:p-6`} data-tour="tag-manager-page">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-gray-900">
+              <Tag className="h-5 w-5 text-blue-600" aria-hidden />
+              {tr(locale, "tagManagement")}
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">{tr(locale, "tagIntro")}</p>
+          </div>
         </header>
 
-        <label className="block text-sm font-medium text-gray-700" htmlFor="new-tag-input">
-          {tr(locale, "newTag")}
-        </label>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <input
             id="new-tag-input"
             value={draft}
@@ -227,7 +289,8 @@ export function TagManagementPage({
             }}
             placeholder={tr(locale, "enterTagName")}
             disabled={busy}
-            className={`max-w-md flex-1 ${input}`}
+            aria-label={tr(locale, "newTag")}
+            className={`max-w-sm flex-1 ${input}`}
           />
           <button
             type="button"
@@ -238,6 +301,31 @@ export function TagManagementPage({
             <Plus className="h-4 w-4" aria-hidden />
             {tr(locale, "addTag")}
           </button>
+
+          <div className="relative ml-auto w-full sm:w-56">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400"
+              aria-hidden
+            />
+            <input
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              placeholder={tr(locale, "tagFilterPlaceholder")}
+              aria-label={tr(locale, "tagFilterPlaceholder")}
+              className={`${input} py-1.5 pl-8 ${filter ? "pr-8" : ""}`}
+            />
+            {filter && (
+              <button
+                type="button"
+                title={tr(locale, "searchClear")}
+                aria-label={tr(locale, "searchClear")}
+                onClick={() => setFilter("")}
+                className={`absolute right-1 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700 ${transition} ${focusRing}`}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            )}
+          </div>
         </div>
 
         {message && (
@@ -245,125 +333,49 @@ export function TagManagementPage({
             {message}
           </p>
         )}
-      </section>
 
-      {/* ── Quick Rules ── */}
-      <section className={`${surface} p-6`}>
-        <header className="mb-4">
-          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-gray-900">
-            <Regex className="h-5 w-5 text-blue-600" aria-hidden />
-            {tr(locale, "quickRules")}
-          </h2>
-          <p className="mt-1 text-sm text-gray-500">{tr(locale, "quickRulesDesc")}</p>
-        </header>
+        <div className="mt-5 border-t border-gray-100 pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold text-gray-900">
+              {tr(locale, "existingTags")}
+            </h3>
+            <span className="text-xs text-gray-500">
+              {visibleTags.length} / {tags.length}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-gray-500">{tr(locale, "existingTagsDesc")}</p>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {QUICK_RULE_PRESETS.map((preset) => {
-            const status = presetStatus.get(preset.tagName);
-            const enabled = status?.enabled ?? false;
-            const displayName = getTagDisplayName(preset.tagName, locale);
-            const Icon = preset.icon;
+          {tags.length === 0 ? (
+            <p className="py-8 text-center text-sm text-gray-500">{tr(locale, "noTags")}</p>
+          ) : visibleTags.length === 0 ? (
+            <p className="py-8 text-center text-sm text-gray-500">{tr(locale, "tagNoMatch")}</p>
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {visibleTags.map((tag) => {
+                const count = tagCounts.get(tag.name) ?? 0;
+                const editing = editingTag === tag.name;
+                const deviceTag = isDeviceTag(tag);
+                const canRename = deviceTag || !tag.system;
+                const ruleOpen = ruleTag === tag.name;
+                // System tags are maintained by the app and device tags are derived
+                // from history: a pattern on either would award itself to unrelated
+                // content — an `Image` rule would tag every text item mentioning it.
+                const canHaveRule = !tag.system && !deviceTag;
 
-            return (
-              <div
-                key={preset.tagName}
-                className={`flex items-start gap-3 rounded-xl border p-4 ${transition} ${
-                  enabled
-                    ? "border-blue-300 bg-blue-50/50"
-                    : "border-gray-200 bg-white hover:border-gray-300"
-                }`}
-              >
-                <span
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
-                  style={{ backgroundColor: `${preset.color}18`, color: preset.color }}
-                  aria-hidden
-                >
-                  <Icon className="h-5 w-5" />
-                </span>
-
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-semibold text-gray-900">
-                    {displayName}
-                  </h3>
-                  <p className="mt-0.5 truncate font-mono text-xs text-gray-500" title={preset.pattern}>
-                    {preset.pattern}
-                  </p>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (enabled) {
-                        // Disable: remove the pattern but keep the tag
-                        void onSetPattern(preset.tagName, null, false, false);
-                      } else {
-                        // Enable: create tag with pattern in one atomic operation
-                        void onEnableQuickRule(preset.tagName, preset.color, preset.pattern, preset.ignoreCase);
-                      }
-                    }}
-                    disabled={busy}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${transition} ${
-                      enabled
-                        ? "bg-blue-600 text-white hover:bg-blue-700"
-                        : "border border-gray-300 bg-white text-gray-700 hover:border-blue-500 hover:text-blue-700"
-                    }`}
+                return (
+                  <li
+                    key={tag.name}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3"
                   >
-                    {enabled ? tr(locale, "quickRuleEnabled") : tr(locale, "quickRuleEnable")}
-                  </button>
-                  {enabled && (
-                    <button
-                      type="button"
-                      onClick={() => setRuleTag(preset.tagName)}
-                      disabled={busy}
-                      title={tr(locale, "quickRuleCustomize")}
-                      className={`rounded-lg p-1.5 text-gray-500 ${transition} hover:bg-gray-100 hover:text-gray-700`}
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden />
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className={`${surface} p-6`}>
-        <header className="mb-4">
-          <h2 className="text-lg font-semibold tracking-tight text-gray-900">
-            {tr(locale, "existingTags")}
-          </h2>
-          <p className="mt-1 text-sm text-gray-500">{tr(locale, "existingTagsDesc")}</p>
-        </header>
-
-        {sortedTags.length === 0 ? (
-          <p className="py-8 text-center text-sm text-gray-500">{tr(locale, "noTags")}</p>
-        ) : (
-          <ul className="space-y-3">
-            {sortedTags.map((tag) => {
-              const count = tagCounts.get(tag.name) ?? 0;
-              const editing = editingTag === tag.name;
-              const deviceTag = isDeviceTag(tag);
-              const canRename = deviceTag || !tag.system;
-              const ruleOpen = ruleTag === tag.name;
-              // System tags are maintained by the app and device tags are derived
-              // from history: a pattern on either would award itself to unrelated
-              // content — an `Image` rule would tag every text item mentioning it.
-              const canHaveRule = !tag.system && !deviceTag;
-
-              return (
-                <li key={tag.name} className={`${surface} ${surfaceInteractive} p-4`}>
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className="inline-flex items-center rounded-lg px-2 py-0.5 text-sm font-medium"
+                          className="inline-flex items-center rounded-md px-2 py-0.5 text-sm font-medium"
                           style={{ backgroundColor: `${tag.color}18`, color: tag.color }}
                         >
                           #{getTagDisplayName(tag.name, locale)}
                         </span>
-                        <span className="rounded-lg border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600">
+                        <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">
                           {deviceTag
                             ? tr(locale, "deviceName")
                             : tag.system
@@ -373,7 +385,7 @@ export function TagManagementPage({
                         {tag.pattern && (
                           <span
                             title={tag.pattern}
-                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700"
+                            className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700"
                           >
                             <Regex className="h-3 w-3" aria-hidden />
                             {tr(locale, "tagRule")}
@@ -381,15 +393,16 @@ export function TagManagementPage({
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-gray-500">
+                      <p className="mt-0.5 text-xs text-gray-500">
                         {count} {tr(locale, "itemCount")} ·{" "}
                         {tag.common ? tr(locale, "topBar") : tr(locale, "hidden")}
                       </p>
                     </div>
 
                     {editing ? (
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-2">
                         <input
+                          autoFocus
                           value={editingValue}
                           onChange={(event) => {
                             setEditingValue(event.target.value);
@@ -400,95 +413,159 @@ export function TagManagementPage({
                             if (event.key === "Escape") cancelRename();
                           }}
                           disabled={busy}
-                          className={`w-48 ${input}`}
+                          aria-label={tr(locale, "rename")}
+                          className={`w-44 py-1.5 ${input}`}
                         />
                         <button
                           type="button"
-                          className={buttonPrimary}
+                          className={`${buttonPrimary} px-2.5 py-1.5 text-xs`}
                           onClick={() => void handleRename()}
                           disabled={busy || !editingValue.trim()}
                         >
                           {tr(locale, "save")}
                         </button>
-                        <button type="button" className={buttonSecondary} onClick={cancelRename} disabled={busy}>
+                        <button
+                          type="button"
+                          className={`px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 ${transition} ${focusRing} rounded-lg`}
+                          onClick={cancelRename}
+                          disabled={busy}
+                        >
                           {tr(locale, "cancel")}
                         </button>
                       </div>
                     ) : (
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-1">
                         {canHaveRule && (
-                          <button
-                            type="button"
-                            className={`${buttonSecondary} ${
-                              ruleOpen ? "border-blue-300 bg-blue-50 text-blue-700" : ""
-                            }`}
+                          <RowAction
+                            icon={Regex}
+                            label={tr(locale, "tagPatternHint")}
+                            active={ruleOpen}
                             onClick={() => setRuleTag(ruleOpen ? null : tag.name)}
                             disabled={busy}
-                            title={tr(locale, "tagPatternHint")}
-                            aria-expanded={ruleOpen}
-                          >
-                            <Regex className="h-4 w-4" aria-hidden />
-                            {tr(locale, "tagPattern")}
-                          </button>
+                          />
                         )}
-                        <button
-                          type="button"
-                          className={`${buttonSecondary} ${tag.common ? "border-blue-500 bg-blue-50 text-blue-700" : ""}`}
+                        <RowAction
+                          icon={Star}
+                          label={tag.common ? tr(locale, "hideFromTopBar") : tr(locale, "showInTopBar")}
+                          active={tag.common}
+                          filled={tag.common}
                           onClick={() => void onToggleCommon(tag.name)}
                           disabled={busy}
-                          aria-pressed={tag.common}
-                          title={tag.common ? tr(locale, "hideFromTopBar") : tr(locale, "showInTopBar")}
-                        >
-                          <Star className="h-4 w-4" aria-hidden />
-                          {tag.common ? tr(locale, "topBar") : tr(locale, "hidden")}
-                        </button>
+                        />
                         <label
-                          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition duration-200 ease-out hover:bg-gray-50"
                           title={tr(locale, "color")}
+                          className={`relative inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-gray-100 ${transition} focus-within:ring-2 focus-within:ring-blue-500`}
                         >
+                          <span
+                            aria-hidden
+                            className="h-4 w-4 rounded-full border border-black/10"
+                            style={{ backgroundColor: tag.color }}
+                          />
                           <input
                             type="color"
                             value={tag.color}
                             onChange={(event) => void onSetColor(tag.name, event.target.value)}
                             disabled={busy}
-                            className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                            aria-label={tr(locale, "color")}
+                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                           />
-                          <span className="font-mono text-xs">{tag.color}</span>
                         </label>
-                        <button
-                          type="button"
-                          className={buttonSecondary}
+                        <RowAction
+                          icon={Pencil}
+                          label={canRename ? tr(locale, "rename") : tr(locale, "protectedTag")}
+                          disabled={busy || !canRename}
                           onClick={() => {
                             if (!canRename) return;
                             setEditingTag(tag.name);
                             setEditingValue(tag.name);
                             setMessage("");
                           }}
-                          disabled={busy || !canRename}
-                        >
-                          <Pencil className="h-4 w-4" aria-hidden />
-                          {canRename ? tr(locale, "rename") : tr(locale, "protectedTag")}
-                        </button>
+                        />
                         {!tag.system && (
-                          <button
-                            type="button"
-                            className={buttonSecondary}
-                            onClick={() => void onDelete(tag.name)}
+                          <RowAction
+                            icon={Trash2}
+                            label={tr(locale, "delete")}
+                            danger
                             disabled={busy}
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden />
-                            {tr(locale, "delete")}
-                          </button>
+                            onClick={() => void onDelete(tag.name)}
+                          />
                         )}
                       </div>
                     )}
-                  </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
 
-                </li>
-              );
-            })}
-          </ul>
-        )}
+      {/* ── Quick Rules ── */}
+      <section className={`${surface} p-5 sm:p-6`}>
+        <header className="mb-4">
+          <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-gray-900">
+            <Regex className="h-5 w-5 text-blue-600" aria-hidden />
+            {tr(locale, "quickRules")}
+          </h2>
+          <p className="mt-1 text-sm text-gray-500">{tr(locale, "quickRulesDesc")}</p>
+        </header>
+
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {QUICK_RULE_PRESETS.map((preset) => {
+            const status = presetStatus.get(preset.tagName);
+            const enabled = status?.enabled ?? false;
+            const displayName = getTagDisplayName(preset.tagName, locale);
+            const Icon = preset.icon;
+
+            return (
+              <div
+                key={preset.tagName}
+                className={`flex items-center gap-3 rounded-lg border p-3 ${transition} ${
+                  enabled
+                    ? "border-blue-200 bg-blue-50/60"
+                    : "border-gray-200 bg-surface hover:border-gray-300"
+                }`}
+              >
+                <span
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                  style={{ backgroundColor: `${preset.color}18`, color: preset.color }}
+                  aria-hidden
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold text-gray-900">{displayName}</h3>
+                  <p className="mt-0.5 truncate font-mono text-[11px] text-gray-500" title={preset.pattern}>
+                    {preset.pattern}
+                  </p>
+                </div>
+
+                {enabled && (
+                  <RowAction
+                    icon={Pencil}
+                    label={tr(locale, "quickRuleCustomize")}
+                    disabled={busy}
+                    onClick={() => setRuleTag(preset.tagName)}
+                  />
+                )}
+                <Switch
+                  checked={enabled}
+                  disabled={busy}
+                  label={enabled ? tr(locale, "quickRuleEnabled") : tr(locale, "quickRuleEnable")}
+                  onChange={(next) => {
+                    if (next) {
+                      void onEnableQuickRule(preset.tagName, preset.color, preset.pattern, preset.ignoreCase);
+                    } else {
+                      // Disable: remove the pattern but keep the tag
+                      void onSetPattern(preset.tagName, null, false, false);
+                    }
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
       </section>
       {ruleTag && ruleTagData && (
         <TagRuleDrawer

@@ -1,0 +1,136 @@
+﻿{
+    "Timestamp":  "2026-12-10T17:15:27.9590963+08:00",
+    "Executable":  "F:\\Project\\EasyCPTrans\\src-tauri\\target\\release\\easycptrans.exe",
+    "TextCopies":  0,
+    "ImageCopies":  0,
+    "Phases":  [
+                   {
+                       "Phase":  "visible",
+                       "Processes":  [
+                                         {
+                                             "Depth":  0,
+                                             "Name":  "easycptrans",
+                                             "Pid":  19644,
+                                             "WorkingSetMB":  49,
+                                             "PrivateMB":  21.9,
+                                             "PeakWorkingMB":  154.3
+                                         },
+                                         {
+                                             "Depth":  1,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  18328,
+                                             "WorkingSetMB":  125.2,
+                                             "PrivateMB":  44.5,
+                                             "PeakWorkingMB":  125.2
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  31632,
+                                             "WorkingSetMB":  12.4,
+                                             "PrivateMB":  3.8,
+                                             "PeakWorkingMB":  12.4
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  3628,
+                                             "WorkingSetMB":  115.8,
+                                             "PrivateMB":  109.4,
+                                             "PeakWorkingMB":  151.5
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  24932,
+                                             "WorkingSetMB":  37.1,
+                                             "PrivateMB":  12.8,
+                                             "PeakWorkingMB":  37.1
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  40880,
+                                             "WorkingSetMB":  19.2,
+                                             "PrivateMB":  7.3,
+                                             "PeakWorkingMB":  19.2
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  13328,
+                                             "WorkingSetMB":  121.9,
+                                             "PrivateMB":  70.6,
+                                             "PeakWorkingMB":  121.9
+                                         }
+                                     ],
+                       "TotalWorkingSetMB":  480.6,
+                       "TotalPrivateMB":  270.30000000000007,
+                       "TotalPeakWorkingMB":  621.6
+                   },
+                   {
+                       "Phase":  "hidden",
+                       "Processes":  [
+                                         {
+                                             "Depth":  0,
+                                             "Name":  "easycptrans",
+                                             "Pid":  19644,
+                                             "WorkingSetMB":  5.4,
+                                             "PrivateMB":  21.9,
+                                             "PeakWorkingMB":  154.3
+                                         },
+                                         {
+                                             "Depth":  1,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  18328,
+                                             "WorkingSetMB":  126.6,
+                                             "PrivateMB":  44.6,
+                                             "PeakWorkingMB":  126.6
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  31632,
+                                             "WorkingSetMB":  12.4,
+                                             "PrivateMB":  3.8,
+                                             "PeakWorkingMB":  12.4
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  3628,
+                                             "WorkingSetMB":  123.5,
+                                             "PrivateMB":  117.2,
+                                             "PeakWorkingMB":  151.5
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  24932,
+                                             "WorkingSetMB":  37.3,
+                                             "PrivateMB":  12.8,
+                                             "PeakWorkingMB":  37.3
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  40880,
+                                             "WorkingSetMB":  19.2,
+                                             "PrivateMB":  7.3,
+                                             "PeakWorkingMB":  19.2
+                                         },
+                                         {
+                                             "Depth":  2,
+                                             "Name":  "msedgewebview2",
+                                             "Pid":  13328,
+                                             "WorkingSetMB":  30.1,
+                                             "PrivateMB":  71,
+                                             "PeakWorkingMB":  122.1
+                                         }
+                                     ],
+                       "TotalWorkingSetMB":  354.5,
+                       "TotalPrivateMB":  278.6,
+                       "TotalPeakWorkingMB":  623.4
+                   }
+               ]
+}

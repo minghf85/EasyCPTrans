@@ -156,7 +156,7 @@ export function TagRuleDrawer({ tag, locale, busy, onSave, onClose }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label={`${tr(locale, "tagPattern")} · #${getTagDisplayName(tag.name, locale)}`}
-        className="eacp-scroll flex max-h-[min(640px,calc(100vh-48px))] w-full max-w-3xl flex-col overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-xl"
+        className="eacp-scroll flex max-h-[min(640px,calc(100vh-48px))] w-full max-w-3xl flex-col overflow-y-auto rounded-2xl border border-gray-200 bg-surface shadow-xl"
       >
         <header className="flex items-center gap-3 border-b border-gray-200 px-5 py-3">
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
