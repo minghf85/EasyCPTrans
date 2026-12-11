@@ -41,6 +41,7 @@ import { MatchPanel, MATCH_DRAG_MIME, writeMatchDragData } from "./components/Re
 import { QuickTextEditorPage } from "./components/QuickTextEditorPage";
 import { SettingsModal } from "./components/SettingsModal";
 import type { SettingsModalHandle } from "./components/SettingsModal";
+import { StripScrubber } from "./components/StripScrubber";
 import { TagManagementPage } from "./components/TagManagementPage";
 import { TutorialOverlay } from "./components/TutorialOverlay";
 import {
@@ -53,6 +54,7 @@ import {
   surfaceInteractive,
   transition,
   tray,
+  tunnelWell,
 } from "./components/ui";
 import { resetClipboardStack, useClipboardWatcher, setInjectedOverrideSig, setRecordingPaused } from "./hooks/useClipboardWatcher";
 import { useHistory } from "./hooks/useHistory";
@@ -2143,7 +2145,9 @@ function MainApp() {
   return (
     <div
       ref={shellRef}
-      className="relative flex h-screen flex-col overflow-hidden rounded-xl border border-gray-200/80 bg-slate-50 text-gray-900"
+      // Windows 11 clips frameless windows at 8 DIP; matching that radius keeps
+      // the shell's border on the clip edge instead of leaving a pale corner gap.
+      className="relative flex h-screen flex-col overflow-hidden rounded-lg border border-gray-200/80 bg-slate-50 text-gray-900"
     >
       {/* Invisible strips along the frameless window's edges, for dragging it. */}
       <div
@@ -2433,7 +2437,7 @@ function MainApp() {
         className={
           activeView === "settings" || activeView === "tag-manager"
             ? "eacp-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4"
-            : "flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-4"
+            : "flex min-h-0 flex-1 flex-col overflow-hidden"
         }
       >
         {/* Settings and TagManager stay mounted to preserve form state across tab switches. */}
@@ -2474,58 +2478,74 @@ function MainApp() {
               />
             ) : (
               <div
-                ref={cardStripRef}
-                id="card-scroll"
-                data-tour="card-strip"
-                // Padding keeps the selected card's shadow inside the scrollport.
-                className={`${tray} ${transition} ${
-                  stripDropActive ? "!bg-blue-50/70 ring-2 ring-inset ring-blue-500/60" : ""
+                className={`${tunnelWell} ${
+                  stripDropActive ? "ring-2 ring-inset ring-brand/70" : ""
                 }`}
-                onDragOver={handleStripDragOver}
-                onDragLeave={handleStripDragLeave}
-                onDrop={handleStripDrop}
               >
-                {page > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handlePageChange(page - 1)}
-                    className={`flex h-full w-[260px] shrink-0 flex-col items-center justify-center gap-2 text-gray-500 ${surface} ${surfaceInteractive} active:scale-[0.98] active:translate-y-0 ${focusRing}`}
-                  >
-                    <Ellipsis className="h-8 w-8" aria-hidden />
-                    <span className="text-sm font-medium">{tr(locale, "loadPrevious")}</span>
-                    <small className="text-xs text-gray-400">
-                      {(page - 1) * pageSize + 1}-{Math.min(page * pageSize, filtered.length)}
-                    </small>
-                  </button>
-                )}
+                <div
+                  ref={cardStripRef}
+                  id="card-scroll"
+                  data-tour="card-strip"
+                  className={`${tray} ${transition}`}
+                  onDragOver={handleStripDragOver}
+                  onDragLeave={handleStripDragLeave}
+                  onDrop={handleStripDrop}
+                >
+                  {page > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handlePageChange(page - 1)}
+                      className={`flex h-full w-[260px] shrink-0 flex-col items-center justify-center gap-2 text-gray-500 ${surface} ${surfaceInteractive} active:scale-[0.98] active:translate-y-0 ${focusRing}`}
+                    >
+                      <Ellipsis className="h-8 w-8" aria-hidden />
+                      <span className="text-sm font-medium">{tr(locale, "loadPrevious")}</span>
+                      <small className="text-xs text-gray-400">
+                        {(page - 1) * pageSize + 1}-{Math.min(page * pageSize, filtered.length)}
+                      </small>
+                    </button>
+                  )}
 
-                {currentPageItems.map((item, itemIndex) => (
-                  <ClipboardCard
-                    key={item.id}
-                    item={item}
-                    actions={cardActions}
-                    tagColors={tagColorMap}
-                    isSelected={selectedId === item.id}
-                    quickSlot={quickSlotIndex(page, hasFilters, itemIndex)}
-                    queueSlot={queueOrderFor(item.id)}
-                    locale={locale}
-                  />
-                ))}
+                  {currentPageItems.map((item, itemIndex) => (
+                    <ClipboardCard
+                      key={item.id}
+                      item={item}
+                      actions={cardActions}
+                      tagColors={tagColorMap}
+                      isSelected={selectedId === item.id}
+                      quickSlot={quickSlotIndex(page, hasFilters, itemIndex)}
+                      queueSlot={queueOrderFor(item.id)}
+                      locale={locale}
+                    />
+                  ))}
 
-                {page < totalPages - 1 && (
-                  <button
-                    type="button"
-                    onClick={() => handlePageChange(page + 1)}
-                    className={`flex h-full w-[260px] shrink-0 flex-col items-center justify-center gap-2 text-gray-500 ${surface} ${surfaceInteractive} active:scale-[0.98] active:translate-y-0 ${focusRing}`}
-                  >
-                    <Ellipsis className="h-8 w-8" aria-hidden />
-                    <span className="text-sm font-medium">{tr(locale, "loadNext")}</span>
-                    <small className="text-xs text-gray-400">
-                      {page * pageSize + currentPageItems.length + 1}-
-                      {Math.min((page + 2) * pageSize, filtered.length)}
-                    </small>
-                  </button>
-                )}
+                  {page < totalPages - 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handlePageChange(page + 1)}
+                      className={`flex h-full w-[260px] shrink-0 flex-col items-center justify-center gap-2 text-gray-500 ${surface} ${surfaceInteractive} active:scale-[0.98] active:translate-y-0 ${focusRing}`}
+                    >
+                      <Ellipsis className="h-8 w-8" aria-hidden />
+                      <span className="text-sm font-medium">{tr(locale, "loadNext")}</span>
+                      <small className="text-xs text-gray-400">
+                        {page * pageSize + currentPageItems.length + 1}-
+                        {Math.min((page + 2) * pageSize, filtered.length)}
+                      </small>
+                    </button>
+                  )}
+                </div>
+
+                <StripScrubber
+                  scrollerRef={cardStripRef}
+                  revision={`${page}:${currentPageItems.length}:${filtered.length}:${pageSize}`}
+                  start={page * pageSize + 1}
+                  end={page * pageSize + currentPageItems.length}
+                  total={filtered.length}
+                  page={page}
+                  pageCount={totalPages}
+                  label={tr(locale, "scrollCards")}
+                  pageLabel={tr(locale, "jumpToPage")}
+                  onPageChange={handlePageChange}
+                />
               </div>
             )}
           </>

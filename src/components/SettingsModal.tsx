@@ -1034,7 +1034,7 @@ export const SettingsModal = forwardRef<SettingsModalHandle, Props>(function Set
       </nav>
 
       <div className="min-w-0 space-y-5">
-        <div className="sticky top-0 z-20 -mx-1 flex items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-surface/90 px-4 py-2.5 shadow-[var(--shadow-menu)] backdrop-blur-md">
+        <div className="sticky top-0 z-20 -mx-1 flex items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-surface/90 px-4 py-2.5 shadow-menu backdrop-blur-md">
           <p className="flex items-center gap-2 text-sm font-semibold text-gray-900">
             <Settings2 className="h-4 w-4 text-blue-600" aria-hidden />
             {tr(selectedLocale, "settings")}

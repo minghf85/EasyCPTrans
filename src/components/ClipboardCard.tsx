@@ -646,8 +646,8 @@ export const ClipboardCard = memo(function ClipboardCard({
       }}
       className={`flex h-full w-[320px] shrink-0 flex-col overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow,transform] duration-200 ease-out will-change-transform focus:outline-none ${
         isSelected
-          ? "border-blue-500/60 shadow-[var(--shadow-card-selected)]"
-          : "border-gray-200/80 shadow-[var(--shadow-card)] hover:border-gray-300/90 hover:shadow-[var(--shadow-card-hover)]"
+          ? "border-blue-500/60 shadow-card-selected"
+          : "border-gray-200/80 shadow-card hover:border-gray-300/90 hover:shadow-card-hover"
       } ${phaseAnimation}`}
     >
       {/* Two layers, not one picture: the band carries the source colour and its

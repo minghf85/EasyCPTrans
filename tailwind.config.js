@@ -37,6 +37,15 @@ export default {
         green: scale("green", SHADES),
         purple: scale("purple", SHADES),
       },
+      // Named so the var() values resolve as box-shadow, not as a shadow
+      // color — `shadow-[var(--x)]` is parsed as `--tw-shadow-color`.
+      boxShadow: {
+        card: "var(--shadow-card)",
+        "card-hover": "var(--shadow-card-hover)",
+        "card-selected": "var(--shadow-card-selected)",
+        menu: "var(--shadow-menu)",
+        modal: "var(--shadow-modal)",
+      },
     },
   },
   plugins: [],

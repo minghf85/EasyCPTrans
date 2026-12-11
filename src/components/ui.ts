@@ -44,12 +44,20 @@ export const navBar =
   "flex shrink-0 items-center gap-2 border-b border-gray-200/80 bg-surface px-3 py-2";
 
 /**
- * The tray the cards sit in: a recessed well, so the cards read as objects on a
- * surface rather than as borders on a background. The inset shadow is the depth;
- * there is deliberately no border as well.
+ * The tunnel is the card view's whole lower region, flush with the window
+ * edges — there is deliberately no rounded box nested inside the content area.
+ * The rail dock and depth shading live inside it.
+ */
+export const tunnelWell = "tunnel-well relative flex min-h-0 flex-1 flex-col overflow-hidden";
+
+/**
+ * The scrolling strip inside the tunnel. It stays transparent (the bore is
+ * painted by `tunnelWell`), and its bottom padding keeps the cards clear of
+ * the rail dock. Its own scrollbar is hidden because `StripScrubber` draws
+ * the track.
  */
 export const tray =
-  "eacp-scroll flex h-full gap-4 overflow-x-auto overflow-y-hidden rounded-2xl bg-slate-100 p-3 shadow-[var(--shadow-well)] ring-1 ring-inset ring-black/[0.04]";
+  "eacp-scroll-none relative z-[1] flex h-full gap-4 overflow-x-auto overflow-y-hidden px-5 pb-14 pt-3";
 
 /* ────────────────────────────── Surfaces ───────────────────────────── */
 
@@ -70,7 +78,7 @@ export const rowInteractive = `${row} hover:bg-gray-100/70`;
 
 /** Popup surface: the context menu. */
 export const menuSurface =
-  "eacp-animate-pop fixed z-[60] flex items-start gap-1 rounded-xl border border-gray-200/80 bg-surface/95 p-1.5 shadow-[var(--shadow-menu)] backdrop-blur-md";
+  "eacp-animate-pop fixed z-[60] flex items-start gap-1 rounded-xl border border-gray-200/80 bg-surface/95 p-1.5 shadow-menu backdrop-blur-md";
 
 /** Column inside a popup. */
 export const menuColumn = "eacp-scroll max-h-[min(420px,calc(100vh-24px))] overflow-y-auto";
@@ -172,4 +180,4 @@ export const overlay =
 
 /** Modal container. The deepest shadow in the system; nothing goes past it. */
 export const modalPanel =
-  "eacp-animate-pop rounded-2xl border border-gray-200/80 bg-surface shadow-[var(--shadow-modal)]";
+  "eacp-animate-pop rounded-2xl border border-gray-200/80 bg-surface shadow-modal";
